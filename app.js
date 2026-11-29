@@ -3362,7 +3362,14 @@
     var prevChipScroll = eduReadChipScroll();
     body.innerHTML = html;
     // 칩 줄의 스크롤은 그대로 두고, 기억해 둔 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
-    if (eduRestoreChipScroll(prevChipScroll) && !edu.chipScroll) eduRevealActiveChip();
+    var okRestore = eduRestoreChipScroll(prevChipScroll);
+    if (okRestore && !edu.chipScroll) eduRevealActiveChip();
+    requestAnimationFrame(function () {
+      var applied = eduRestoreChipScroll(prevChipScroll);
+      if (applied && !edu.chipScroll) eduRevealActiveChip();
+      var w = eduChipWrap();
+      body.dataset.chipdbg = [prevChipScroll, okRestore, applied, edu.chipScroll, w ? Math.round(w.scrollLeft) : -1, w ? w.clientWidth : -1].join("/");
+    });
   }
 
   function eduLoginGateHtml() {
