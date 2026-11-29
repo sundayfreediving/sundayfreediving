@@ -342,6 +342,8 @@
       state.isAdmin = admin;
       renderScheduleChrome();
       renderPosts();
+      renderEducation();
+      if (account.userId) eduLoad(true).catch(function () {});
     }
     var user = session && session.user ? session.user : null;
     handleSessionChange(user).catch(function (err) {
@@ -764,6 +766,8 @@
     if (account.userId) {
       refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
     }
+    renderEducation();
+    if (account.userId) eduLoad(true).catch(function () {});
   }
 
   async function endAccountSession(reload) {
@@ -2554,8 +2558,16 @@
         + fields
         + '<div class="form-row"><label for="accPw2">비밀번호 확인</label>'
         + '<input id="accPw2" type="password" autocomplete="new-password"></div>'
+        + '<div class="form-row acc-edu-row"><label for="accName">이름 <em>선택</em></label>'
+        + '<input id="accName" type="text" maxlength="30" placeholder="교육생이면 이름을 적어 주세요"></div>'
+        + '<div class="form-row acc-edu-row"><label for="accLevel">목표 과정 <em>선택</em></label>'
+        + '<select id="accLevel"><option value="">과정 선택</option>'
+        + '<option value="AIDA2">AIDA2 프리다이버</option>'
+        + '<option value="AIDA3">AIDA3 어드밴스드</option>'
+        + '<option value="AIDA4">AIDA4 마스터</option></select></div>'
         + '<div class="form-actions"><button type="button" class="btn-primary" id="accSignUp">계정 만들기</button></div>'
-        + '<button type="button" class="acc-link" id="accToSignIn">이미 계정이 있어요 · 로그인</button>';
+        + '<button type="button" class="acc-link" id="accToSignIn">이미 계정이 있어요 · 로그인</button>'
+        + '<p class="acc-sub">이름·과정을 적으면 <b>교육 탭</b>의 내 과정성취표가 바로 만들어져요.</p>';
     }
 
     return '<p class="sheet-text">같은 계정으로 로그인하면 다른 기기에서도 <b>내 기록이 그대로</b> 이어져요.</p>'
@@ -2715,8 +2727,20 @@
           if (res.error) throw res.error;
           if (res.data && res.data.session) {
             account.announce = true;
+            var eduName = ($("#accName") || {}).value || "";
+            var eduLevel = ($("#accLevel") || {}).value || "";
             closeSheet();
             toast("계정을 만들었어요. 기록이 이제 모든 기기에서 이어져요.");
+            if (eduName.trim() && eduLevel) {
+              sb.rpc("set_my_course", {
+                p_name: eduName.trim(),
+                p_level: eduLevel,
+                p_force_level: false
+              }).then(function (r) {
+                if (!r || r.error) return;
+                return eduLoad(true);
+              }).catch(function () {});
+            }
           } else {
             showErr("확인 메일을 보냈어요. 메일함에서 링크를 누른 뒤 이 화면에서 다시 로그인해 주세요.");
             signUpBtn.disabled = false;
@@ -2754,9 +2778,1268 @@
     }
   }
 
+  // =========================================================
+  //  교육 (v1.5.0) — 과정성취표 · 수업 신청 · 강사 알림함
+  //  · 교육생 : 내 과정 · 과정성취표(강사 체크 동기화) · 잠실/딥스 수업 신청
+  //  · 강사   : 알림함(확정/반려/삭제) · 교육생 성취표 관리 · 휴무일 관리
+  // =========================================================
+  var EDU_LEVELS = ["AIDA2", "AIDA3", "AIDA4"];
+
+  // 공휴일 — 양력 고정 공휴일. 음력 공휴일(설날·추석·부처님오신날)은
+  // 강사가 '휴무일 · 신청 불가'에 직접 추가하면 주말 요금·3부 미운영이 적용됩니다.
+  var EDU_HOLIDAYS = {
+    "2026-12-25": "성탄절",
+    "2027-01-01": "신정",
+    "2027-03-01": "삼일절",
+    "2027-05-05": "어린이날",
+    "2027-06-06": "현충일",
+    "2027-08-15": "광복절",
+    "2027-10-03": "개천절",
+    "2027-10-09": "한글날",
+    "2027-12-25": "성탄절"
+  };
+
+  var POOL_INFO = {
+    "이론": {
+      name: "이론 교육",
+      short: "이론",
+      slots: [
+        { key: "10:00", label: "10:00", weekend: true },
+        { key: "14:00", label: "14:00", weekend: true },
+        { key: "19:00", label: "19:00", weekend: true }
+      ],
+      fee: null
+    },
+    "잠실": {
+      name: "잠실 KUA 다이빙풀장",
+      short: "잠실",
+      slots: [
+        { key: "10:00", label: "1부 10:00", weekend: true },
+        { key: "14:00", label: "2부 14:00", weekend: true },
+        { key: "18:00", label: "3부 18:00", weekend: false }
+      ],
+      fee: { weekday: 16000, weekend: 20000 }
+    },
+    "딥스테이션": {
+      name: "딥스테이션",
+      short: "딥스",
+      slots: [
+        { key: "08:00", label: "1부 08:00", weekend: true },
+        { key: "11:00", label: "2부 11:00", weekend: true },
+        { key: "14:00", label: "3부 14:00", weekend: true },
+        { key: "17:00", label: "4부 17:00", weekend: true },
+        { key: "20:00", label: "5부 20:00", weekend: true }
+      ],
+      fee: { weekday: 48000, weekend: 66000 }
+    }
+  };
+
+  // 레벨별 과정 구성과 공식 AIDA 성취표 (AIDA International 기준)
+  var EDU_PLANS = {
+    AIDA2: {
+      label: "AIDA2 프리다이버",
+      summary: "이론 1일 + 수영장 3일 (잠실 1일 · 딥스테이션 2일)",
+      quota: [
+        { pool: "이론", count: 1 },
+        { pool: "잠실", count: 1 },
+        { pool: "딥스테이션", count: 2 }
+      ],
+      groups: [
+        {
+          key: "theory", name: "이론",
+          items: [
+            { id: "a2-t-1", name: "호흡 주기 · 원 풀 브레스", hint: "복식호흡과 이완" },
+            { id: "a2-t-2", name: "숨참기 생리와 블랙아웃 이해" },
+            { id: "a2-t-3", name: "이퀄라이징 기초 · 보일 법칙" },
+            { id: "a2-t-4", name: "장비 선택과 관리", hint: "마스크 · 오리발 · 웨이트" },
+            { id: "a2-t-5", name: "버디 시스템과 안전 절차" },
+            { id: "a2-t-6", name: "종목 이해", hint: "STA · DYN · CWT · FIM" },
+            { id: "a2-t-7", name: "이론 시험 75% 이상" }
+          ]
+        },
+        {
+          key: "pool", name: "수영장",
+          items: [
+            { id: "a2-p-1", name: "이완 자세와 원 풀 브레스" },
+            { id: "a2-p-2", name: "STA 2:00 이상" },
+            { id: "a2-p-3", name: "바이핀 자세와 킥" },
+            { id: "a2-p-4", name: "DYN 40m 이상" },
+            { id: "a2-p-5", name: "STA 버디 · LMC 대응" },
+            { id: "a2-p-6", name: "DYN 버디 절차", hint: "한 팔 거리 · 스노클" }
+          ]
+        },
+        {
+          key: "depth", name: "딥풀",
+          items: [
+            { id: "a2-d-1", name: "덕다이브와 수직 하강" },
+            { id: "a2-d-2", name: "수심 이퀄라이징 (프렌젤)" },
+            { id: "a2-d-3", name: "CWT 12m 이상 (바이핀)" },
+            { id: "a2-d-4", name: "10m 버디잉" },
+            { id: "a2-d-5", name: "5~10m 구조 (LMC · BO)" },
+            { id: "a2-d-6", name: "부력과 웨이트 관리" }
+          ]
+        }
+      ]
+    },
+    AIDA3: {
+      label: "AIDA3 어드밴스드 프리다이버",
+      summary: "이론 1일 + 수영장 3일 (잠실 1일 · 딥스테이션 2일)",
+      quota: [
+        { pool: "이론", count: 1 },
+        { pool: "잠실", count: 1 },
+        { pool: "딥스테이션", count: 2 }
+      ],
+      groups: [
+        {
+          key: "theory", name: "이론",
+          items: [
+            { id: "a3-t-1", name: "생리학 심화", hint: "폐 · 횡격막 · 잔기량" },
+            { id: "a3-t-2", name: "이퀄라이징 심화 (프렌젤)" },
+            { id: "a3-t-3", name: "압력 손상 · 바로트라우마" },
+            { id: "a3-t-4", name: "얕은 물 블랙아웃(SWB)과 구조" },
+            { id: "a3-t-5", name: "훈련 개념 · CO2/O2 테이블" },
+            { id: "a3-t-6", name: "감압병 · 수면 간격" },
+            { id: "a3-t-7", name: "프리다이버 행동 규범" },
+            { id: "a3-t-8", name: "이론 시험 75% 이상" }
+          ]
+        },
+        {
+          key: "pool", name: "수영장",
+          items: [
+            { id: "a3-p-1", name: "STA 2:45 이상" },
+            { id: "a3-p-2", name: "DYN 55m 이상" },
+            { id: "a3-p-3", name: "STA · DYN LMC/BO 구조" },
+            { id: "a3-p-4", name: "50m 표면 견인" },
+            { id: "a3-p-5", name: "15m 경련 셀프 구조", hint: "팔만 사용" },
+            { id: "a3-p-6", name: "10m 마스크 없이 셀프 상승" }
+          ]
+        },
+        {
+          key: "depth", name: "딥풀",
+          items: [
+            { id: "a3-d-1", name: "CWT 24m 이상" },
+            { id: "a3-d-2", name: "프리폴 자세와 회전" },
+            { id: "a3-d-3", name: "15m 버디잉" },
+            { id: "a3-d-4", name: "10~15m 구조 (LMC · BO)" },
+            { id: "a3-d-5", name: "부력 · 웨이트 미세 조정" },
+            { id: "a3-d-6", name: "수면 간격과 훈련 계획" }
+          ]
+        }
+      ]
+    },
+    AIDA4: {
+      label: "AIDA4 마스터 프리다이버",
+      summary: "이론 1일 + 수영장 4일 (딥스테이션 4일)",
+      quota: [
+        { pool: "이론", count: 1 },
+        { pool: "딥스테이션", count: 4 }
+      ],
+      groups: [
+        {
+          key: "theory", name: "이론",
+          items: [
+            { id: "a4-t-1", name: "물리 법칙", hint: "Dalton · Boyle · Henry" },
+            { id: "a4-t-2", name: "감압병과 질소 마취" },
+            { id: "a4-t-3", name: "실패 수심(Failure depth) 이해" },
+            { id: "a4-t-4", name: "폐 용적(VC · RV)과 스트레칭" },
+            { id: "a4-t-5", name: "FRC 다이빙" },
+            { id: "a4-t-6", name: "마우스필 이퀄라이징" },
+            { id: "a4-t-7", name: "패킹과 웨이트" },
+            { id: "a4-t-8", name: "피트니스 · 영양 · 훈련 설계" },
+            { id: "a4-t-9", name: "이론 시험 75% 이상" }
+          ]
+        },
+        {
+          key: "pool", name: "수영장",
+          items: [
+            { id: "a4-p-1", name: "STA 3:30 이상" },
+            { id: "a4-p-2", name: "DYN 70m 이상" },
+            { id: "a4-p-3", name: "LMC · BO 구조 (2인 리프트)" },
+            { id: "a4-p-4", name: "50m 표면 견인" },
+            { id: "a4-p-5", name: "15m 경련 BO 구조" },
+            { id: "a4-p-6", name: "20m 마스크 없이 셀프 구조" },
+            { id: "a4-p-7", name: "20m 경련 셀프 구조" },
+            { id: "a4-p-8", name: "다이내믹 트레이닝 직접 설계" }
+          ]
+        },
+        {
+          key: "depth", name: "딥풀",
+          items: [
+            { id: "a4-d-1", name: "CWT 32m 이상" },
+            { id: "a4-d-2", name: "FIM (프리 이머전)" },
+            { id: "a4-d-3", name: "FRC 다이빙" },
+            { id: "a4-d-4", name: "프리폴 · 마우스필 이퀄라이징" },
+            { id: "a4-d-5", name: "20m BO 구조" },
+            { id: "a4-d-6", name: "안전 다이버 역할" }
+          ]
+        }
+      ]
+    }
+  };
+
+  var edu = {
+    loaded: false,
+    loading: false,
+    error: "",
+    course: null,
+    students: [],
+    studentId: "",
+    requests: [],
+    notifications: [],
+    closures: [],
+    addOpen: false,
+    form: { pool: "", date: "", slot: "" },
+    busy: false,
+    pollTimer: null,
+    saveTimer: null,
+    saveState: ""
+  };
+
+  function eduPlan(level) { return EDU_PLANS[level] || EDU_PLANS.AIDA2; }
+
+  function eduLevelLabel(level) {
+    var p = EDU_PLANS[level];
+    return p ? p.label : (level || "AIDA2");
+  }
+
+  function eduFmtDateTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
+      " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function eduLocalInput(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
+      "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function eduMoney(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
+
+  function eduIsOffDay(dateKeyValue) {
+    if (!dateKeyValue) return false;
+    if (EDU_HOLIDAYS[dateKeyValue]) return true;
+    var d = keyToDate(dateKeyValue);
+    if (isNaN(d.getTime())) return false;
+    return d.getDay() === 0 || d.getDay() === 6;
+  }
+
+  function eduDayName(dateKeyValue) {
+    var d = keyToDate(dateKeyValue);
+    return isNaN(d.getTime()) ? "" : WEEK[d.getDay()];
+  }
+
+  function eduNeedSb() {
+    return !!(useCloud() && sb && state.cloudReady);
+  }
+
+  function eduFeeInfo(pool, dateKeyValue) {
+    var info = POOL_INFO[pool];
+    if (!info || !info.fee) {
+      return { amount: 0, text: "이론 교육 · 별도 입장료 없음", kind: "" };
+    }
+    var off = eduIsOffDay(dateKeyValue);
+    var kind = off ? "주말·공휴일" : "평일";
+    if (off && pool === "잠실" && EDU_HOLIDAYS[dateKeyValue]) kind = "공휴일";
+    var amount = off ? info.fee.weekend : info.fee.weekday;
+    return { amount: amount, text: eduMoney(amount) + " (" + kind + ")", kind: kind };
+  }
+
+  function eduMyRequests(pool) {
+    return (edu.requests || []).filter(function (r) {
+      return (!pool || r.pool === pool) && r.status !== "rejected";
+    });
+  }
+
+  function eduQuotaFor(level, pool) {
+    var plan = eduPlan(level);
+    var q = plan.quota.filter(function (x) { return x.pool === pool; })[0];
+    return q ? q.count : 0;
+  }
+
+  function eduRemaining(level, pool) {
+    return Math.max(0, eduQuotaFor(level, pool) - eduMyRequests(pool).length);
+  }
+
+  function eduSlotAliases(slot) {
+    var out = [slot.key, slot.label];
+    out.push(slot.label.replace(/\s+/g, ""));
+    out.push(slot.key.replace(/^0/, ""));
+    return out;
+  }
+
+  // 날짜·회차별 신청 가능 여부
+  function eduSlotStates(pool, dateKeyValue) {
+    var info = POOL_INFO[pool];
+    if (!info) return [];
+    if (!dateKeyValue) {
+      return info.slots.map(function (s) {
+        return { key: s.key, label: s.label, disabled: true, reason: "날짜를 골라 주세요" };
+      });
+    }
+    var today = todayKey();
+    var off = eduIsOffDay(dateKeyValue);
+    var closures = (edu.closures || []).filter(function (c) {
+      return c.pool === pool && c.closed_date === dateKeyValue;
+    });
+    var fullClosed = closures.filter(function (c) { return !c.slot; })[0];
+    var holidayName = EDU_HOLIDAYS[dateKeyValue];
+
+    return info.slots.map(function (s) {
+      var state = { key: s.key, label: s.label, disabled: false, reason: "" };
+      if (dateKeyValue < today) {
+        state.disabled = true; state.reason = "지난 날짜";
+        return state;
+      }
+      if (fullClosed) {
+        state.disabled = true;
+        state.reason = fullClosed.reason ? "신청 불가 · " + fullClosed.reason : "신청 불가 · 휴무일";
+        return state;
+      }
+      if (pool === "잠실" && !s.weekend && off) {
+        state.disabled = true;
+        state.reason = "주말·공휴일 미운영";
+        return state;
+      }
+      var aliases = eduSlotAliases(s);
+      var hit = closures.filter(function (c) {
+        return c.slot && aliases.indexOf(String(c.slot).trim()) >= 0;
+      })[0];
+      if (hit) {
+        state.disabled = true;
+        state.reason = hit.reason ? "신청 불가 · " + hit.reason : "신청 불가";
+        return state;
+      }
+      if (holidayName) state.holiday = holidayName;
+      return state;
+    });
+  }
+
+  // ---------- 불러오기 ----------
+  async function eduLoad(force) {
+    if (!eduNeedSb()) {
+      edu.loaded = true;
+      edu.error = useCloud() ? "" : "local";
+      renderEducation();
+      return;
+    }
+    if (edu.loading) return;
+    edu.loading = true;
+    edu.error = "";
+    var editing = eduIsEditing();
+    try {
+      var cls = await sb.from("pool_closures").select("id,pool,closed_date,slot,reason").order("closed_date", { ascending: true });
+      if (cls.error) throw cls.error;
+      edu.closures = cls.data || [];
+
+      if (account.userId && state.isAdmin) {
+        var st = await sb.from("student_courses").select("*").order("student_name", { ascending: true });
+        if (st.error) throw st.error;
+        edu.students = st.data || [];
+        if (edu.studentId && !edu.students.some(function (s) { return s.id === edu.studentId; })) edu.studentId = "";
+        if (!edu.studentId && edu.students.length) edu.studentId = edu.students[0].id;
+
+        var rq = await sb.from("course_requests").select("*").order("created_at", { ascending: false }).limit(300);
+        if (rq.error) throw rq.error;
+        edu.requests = rq.data || [];
+
+        var nt = await sb.from("admin_notifications").select("*").eq("is_deleted", false).order("created_at", { ascending: false }).limit(120);
+        if (nt.error) throw nt.error;
+        edu.notifications = nt.data || [];
+        edu.course = null;
+      } else if (account.userId) {
+        var my = await sb.from("student_courses").select("*");
+        if (my.error) throw my.error;
+        edu.course = (my.data && my.data[0]) || null;
+        var mr = await sb.from("course_requests").select("*").order("req_date", { ascending: true });
+        if (mr.error) throw mr.error;
+        edu.requests = mr.data || [];
+        edu.students = [];
+        edu.notifications = [];
+      } else {
+        edu.course = null;
+        edu.students = [];
+        edu.requests = [];
+        edu.notifications = [];
+      }
+    } catch (err) {
+      edu.error = errText(err) || "불러오지 못했어요";
+      console.warn("[SFD] 교육 데이터 불러오기 실패", err);
+    } finally {
+      edu.loading = false;
+      edu.loaded = true;
+      if (!(editing && !force)) renderEducation();
+    }
+  }
+
+  function eduIsEditing() {
+    var a = document && document.activeElement;
+    return !!(a && a.closest && a.closest("#eduBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+
+  function eduStartPoll() {
+    eduStopPoll();
+    edu.pollTimer = setInterval(function () {
+      if (state.tab === "edu" && document.visibilityState === "visible") {
+        eduLoad(false).catch(function () {});
+      }
+    }, 20000);
+  }
+
+  function eduStopPoll() {
+    if (edu.pollTimer) { clearInterval(edu.pollTimer); edu.pollTimer = null; }
+  }
+
+  // ---------- 화면 ----------
+  function renderEducation() {
+    var body = $("#eduBody");
+    if (!body) return;
+    var chip = $("#eduModeChip");
+    if (chip) chip.hidden = !(account.userId && state.isAdmin);
+    var desc = $("#eduDesc");
+    if (desc) {
+      desc.textContent = state.isAdmin && account.userId
+        ? "신청 알림 확인 · 교육생 성취표 · 휴무일 관리."
+        : "내 과정성취표와 수업 신청을 한곳에서.";
+    }
+
+    if (!useCloud()) {
+      body.innerHTML = '<div class="card edu-card"><p class="edu-empty">교육 기능은 클라우드(Supabase)에 연결된 상태에서 쓸 수 있어요.</p></div>';
+      return;
+    }
+    if (!account.userId) {
+      body.innerHTML = eduLoginGateHtml();
+      return;
+    }
+    if (!edu.loaded) {
+      body.innerHTML = '<div class="card edu-card"><p class="edu-empty">과정 정보를 불러오는 중…</p></div>';
+      if (!edu.loading) eduLoad(false).catch(function () {});
+      return;
+    }
+
+    var html = "";
+    if (state.isAdmin) {
+      html = eduAdminHtml();
+    } else {
+      html = eduStudentHtml();
+    }
+    if (edu.error && edu.error !== "local") {
+      html = '<div class="card edu-card edu-error-card"><p class="edu-empty">' + esc(edu.error) + '</p>'
+        + '<button type="button" class="btn-ghost btn-small" data-edu-act="reload">다시 불러오기</button></div>' + html;
+    }
+    body.innerHTML = html;
+  }
+
+  function eduLoginGateHtml() {
+    return '<div class="card edu-card edu-gate">'
+      + '<div class="edu-gate-icon"><svg><use href="#i-edu"/></svg></div>'
+      + '<h2 class="edu-gate-title">교육생 로그인</h2>'
+      + '<p class="edu-gate-text">AIDA에 등록한 <b>이메일</b>로 로그인하면 내 과정·과정성취표·수업 신청이 열려요. 처음이면 같은 화면에서 계정을 만들 수 있어요.</p>'
+      + '<button type="button" class="btn-primary edu-gate-btn" data-edu-act="login">로그인 · 계정 만들기</button>'
+      + '<p class="edu-note">로그인하지 않아도 앱의 다른 기능은 그대로 쓸 수 있어요.</p>'
+      + '</div>';
+  }
+
+  // ---------- 강사 화면 ----------
+  function eduAdminHtml() {
+    return eduNotificationsHtml() + eduStudentManagerHtml() + eduClosuresHtml();
+  }
+
+  function eduRequestById(id) {
+    return (edu.requests || []).filter(function (r) { return r.id === id; })[0] || null;
+  }
+
+  function eduStatusChip(status) {
+    if (status === "confirmed") return '<span class="edu-chip is-ok">확정됨</span>';
+    if (status === "rejected") return '<span class="edu-chip is-no">반려됨</span>';
+    return '<span class="edu-chip is-wait">대기 중</span>';
+  }
+
+  function eduNotificationsHtml() {
+    var list = edu.notifications || [];
+    var unread = list.filter(function (n) { return !n.is_read; }).length;
+    var items = list.map(function (n) {
+      var req = n.request_id ? eduRequestById(n.request_id) : null;
+      var status = req ? req.status : "";
+      var actions = '<button type="button" class="edu-nbtn is-ok" data-edu-act="noti-confirm" data-id="' + esc(n.id) + '"'
+        + (!req || status === "confirmed" ? ' disabled' : '') + '>확정</button>'
+        + '<button type="button" class="edu-nbtn is-no" data-edu-act="noti-reject" data-id="' + esc(n.id) + '"'
+        + (!req || status === "rejected" ? ' disabled' : '') + '>반려</button>'
+        + '<button type="button" class="edu-nbtn" data-edu-act="noti-read" data-id="' + esc(n.id) + '"'
+        + (n.is_read ? ' disabled' : '') + '>확인</button>'
+        + '<button type="button" class="edu-nbtn is-del" data-edu-act="noti-delete" data-id="' + esc(n.id) + '">삭제</button>';
+      return '<li class="edu-noti' + (n.is_read ? ' is-read' : '') + '">'
+        + '<div class="edu-noti-top">'
+        + '<span class="edu-noti-dot" aria-hidden="true"></span>'
+        + '<strong>' + esc(n.title) + '</strong>'
+        + (status ? eduStatusChip(status) : '')
+        + '</div>'
+        + '<p class="edu-noti-body">' + esc(n.body) + '</p>'
+        + '<div class="edu-noti-foot"><span class="edu-mini">' + esc(timeAgo(n.created_at)) + '</span>'
+        + '<div class="edu-noti-actions">' + actions + '</div></div>'
+        + '</li>';
+    }).join("");
+
+    return '<div class="card edu-card" id="eduNotiCard">'
+      + '<div class="card-head edu-card-head">'
+      + '<h2><svg class="edu-head-icon"><use href="#i-bell"/></svg>강사 알림함'
+      + (unread ? '<span class="edu-badge">' + unread + '</span>' : '')
+      + '</h2>'
+      + '<button type="button" class="link-btn" data-edu-act="reload">새로고침</button>'
+      + '</div>'
+      + '<p class="edu-card-sub">수업 신청이 들어오면 여기에 쌓여요. <b>확인</b>해도 <b>삭제</b>하기 전까지 계속 남습니다.</p>'
+      + (items
+        ? '<ul class="edu-noti-list">' + items + '</ul>'
+        : '<p class="edu-empty">아직 신청 알림이 없어요.</p>')
+      + '</div>';
+  }
+
+  function eduSelectedStudent() {
+    return (edu.students || []).filter(function (s) { return s.id === edu.studentId; })[0] || null;
+  }
+
+  function eduStudentManagerHtml() {
+    var chips = (edu.students || []).map(function (s) {
+      var on = s.id === edu.studentId;
+      return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '">'
+        + '<span class="edu-chip-name">' + esc(s.student_name || s.email) + '</span>'
+        + '<em>' + esc(s.level || "AIDA2") + '</em>'
+        + '</button>';
+    }).join("");
+
+    var addForm = edu.addOpen
+      ? '<div class="edu-add-form">'
+        + '<div class="edu-add-row">'
+        + '<input class="field" id="eduAddEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="교육생 이메일">'
+        + '<input class="field" id="eduAddName" type="text" maxlength="30" placeholder="이름">'
+        + '</div>'
+        + '<div class="edu-add-row">'
+        + '<select class="select-field" id="eduAddLevel">'
+        + EDU_LEVELS.map(function (l) { return '<option value="' + l + '">' + l + '</option>'; }).join("")
+        + '</select>'
+        + '<button type="button" class="btn-primary btn-small" data-edu-act="add-student">추가</button>'
+        + '<button type="button" class="btn-ghost btn-small" data-edu-act="toggle-add">취소</button>'
+        + '</div>'
+        + '<p class="edu-note">이메일만 먼저 등록해 두면, 교육생이 같은 이메일로 가입할 때 자동으로 연결됩니다.</p>'
+        + '</div>'
+      : '';
+
+    var body = "";
+    var s = eduSelectedStudent();
+    if (s) {
+      body = eduStudentEditorHtml(s);
+    } else if (!edu.students.length) {
+      body = '<p class="edu-empty">아직 등록된 교육생이 없어요. 이메일로 추가해 주세요.</p>';
+    }
+
+    return '<div class="card edu-card">'
+      + '<div class="card-head edu-card-head"><h2>교육생 과정성취표</h2>'
+      + '<button type="button" class="link-btn" data-edu-act="toggle-add">+ 교육생 추가</button></div>'
+      + '<div class="edu-student-chips">' + (chips || '<span class="edu-mini">등록된 교육생 없음</span>') + '</div>'
+      + addForm
+      + body
+      + '</div>';
+  }
+
+  function eduStudentEditorHtml(s) {
+    var level = s.level || "AIDA2";
+    var plan = eduPlan(level);
+    var checklist = s.checklist || {};
+    var total = 0, done = 0;
+    plan.groups.forEach(function (g) {
+      g.items.forEach(function (it) {
+        total += 1;
+        if (checklist[it.id]) done += 1;
+      });
+    });
+    var pct = total ? Math.round((done / total) * 100) : 0;
+
+    var groups = plan.groups.map(function (g) {
+      var gdone = g.items.filter(function (it) { return !!checklist[it.id]; }).length;
+      var rows = g.items.map(function (it) {
+        return '<label class="edu-item">'
+          + '<input type="checkbox" data-edu-check="' + esc(it.id) + '"' + (checklist[it.id] ? ' checked' : '') + '>'
+          + '<span class="edu-item-name">' + esc(it.name)
+          + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
+          + '</label>';
+      }).join("");
+      return '<div class="edu-group">'
+        + '<div class="edu-group-head"><span>' + esc(g.name) + '</span>'
+        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></div>'
+        + rows + '</div>';
+    }).join("");
+
+    return '<div class="edu-editor" data-student-id="' + esc(s.id) + '">'
+      + '<div class="edu-editor-head">'
+      + '<div class="edu-editor-who">'
+      + '<strong>' + esc(s.student_name || "이름 없음") + '</strong>'
+      + '<span>' + esc(s.email) + '</span>'
+      + '</div>'
+      + '<label class="edu-level-field"><span>과정</span>'
+      + '<select data-edu-level>'
+      + EDU_LEVELS.map(function (l) {
+        return '<option value="' + l + '"' + (l === level ? ' selected' : '') + '>' + l + '</option>';
+      }).join("")
+      + '</select></label>'
+      + '</div>'
+      + '<p class="edu-plan-line">' + esc(plan.summary) + '</p>'
+      + '<label class="edu-item edu-theory-row">'
+      + '<input type="checkbox" id="eduTheoryDone" data-edu-theory' + (s.theory_done ? ' checked' : '') + '>'
+      + '<span class="edu-item-name">이론 교육 완료'
+      + (s.theory_done && s.theory_at ? '<em>' + esc(eduFmtDateTime(s.theory_at)) + '</em>' : '')
+      + '</span></label>'
+      + '<div class="edu-datetime-row">'
+      + '<input class="field" id="eduTheoryAt" type="datetime-local" value="' + esc(eduLocalInput(s.theory_at)) + '">'
+      + '<span class="edu-mini">교육생 화면에 바로 표시됩니다</span>'
+      + '</div>'
+      + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span id="eduProgressText">' + pct + '% · ' + done + '/' + total + '</span></div>'
+      + '<div id="eduChecklist">' + groups + '</div>'
+      + '<div class="edu-form-row edu-notes-row">'
+      + '<label class="edu-field-label" for="eduNotes">메모</label>'
+      + '<textarea class="field" id="eduNotes" rows="2" maxlength="500" placeholder="강사 메모 (교육생에게 보이지 않아요)">' + esc(s.notes || "") + '</textarea>'
+      + '</div>'
+      + '<div class="edu-save-row">'
+      + '<span class="edu-mini" id="eduSaveState">' + esc(edu.saveState || "") + '</span>'
+      + '<button type="button" class="btn-primary btn-small" data-edu-act="save-progress">저장</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function eduClosuresHtml() {
+    var today = todayKey();
+    var upcoming = (edu.closures || []).filter(function (c) { return c.closed_date >= today; });
+    var rows = upcoming.map(function (c) {
+      var info = POOL_INFO[c.pool];
+      return '<li class="edu-closure-row">'
+        + '<div class="edu-closure-what">'
+        + '<strong>' + esc(c.pool) + ' · ' + esc(shortDate(c.closed_date)) + '</strong>'
+        + '<span>' + esc(c.slot ? "회차 " + c.slot + "만" : "종일") + (c.reason ? ' · ' + esc(c.reason) : '') + '</span>'
+        + '</div>'
+        + '<button type="button" class="edu-nbtn is-del" data-edu-act="del-closure" data-id="' + esc(c.id) + '">해제</button>'
+        + '</li>';
+    }).join("");
+
+    var slotOptions = (POOL_INFO["잠실"].slots).map(function (s) {
+      return '<option value="' + esc(s.label) + '">' + esc(POOL_INFO["잠실"].short + " " + s.label) + '</option>';
+    }).concat(POOL_INFO["딥스테이션"].slots.map(function (s) {
+      return '<option value="' + esc(s.label) + '">' + esc(POOL_INFO["딥스테이션"].short + " " + s.label) + '</option>';
+    })).join("");
+
+    return '<div class="card edu-card">'
+      + '<div class="card-head edu-card-head"><h2>휴무일 · 신청 불가</h2>'
+      + '<span class="edu-mini">잠실 셋째 주 월요일은 자동</span></div>'
+      + '<p class="edu-card-sub">여기에 추가한 날짜·회차는 교육생 신청 화면에서 <b>신청 불가</b>로 막힙니다.</p>'
+      + (rows ? '<ul class="edu-closure-list">' + rows + '</ul>' : '<p class="edu-empty">등록된 휴무일이 없어요.</p>')
+      + '<div class="edu-closure-form">'
+      + '<div class="edu-add-row">'
+      + '<select class="select-field" id="eduClosurePool">'
+      + '<option value="잠실">잠실</option><option value="딥스테이션">딥스테이션</option>'
+      + '</select>'
+      + '<input class="field" id="eduClosureDate" type="date" min="' + esc(today) + '">'
+      + '</div>'
+      + '<div class="edu-add-row">'
+      + '<select class="select-field" id="eduClosureSlot"><option value="">종일 휴무</option>' + slotOptions + '</select>'
+      + '<input class="field" id="eduClosureReason" type="text" maxlength="40" placeholder="사유 (선택)">'
+      + '</div>'
+      + '<button type="button" class="btn-primary btn-small" data-edu-act="add-closure">추가</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  // ---------- 교육생 화면 ----------
+  function eduStudentHtml() {
+    if (!edu.course) return eduOnboardingHtml();
+    var level = edu.course.level || "AIDA2";
+    return eduMyCourseHtml(edu.course) + eduMyChecklistHtml(edu.course) + eduRequestFormHtml(level) + eduMyRequestsHtml();
+  }
+
+  function eduOnboardingHtml() {
+    return '<div class="card edu-card edu-onboard">'
+      + '<h2 class="edu-onboard-title">내 과정 등록</h2>'
+      + '<p class="edu-card-sub">AIDA에 등록한 이름과 목표 과정을 골라 주세요. 강사가 확인하면 성취표가 함께 채워집니다.</p>'
+      + '<div class="edu-form-row"><label class="edu-field-label" for="eduOnboardName">이름</label>'
+      + '<input class="field" id="eduOnboardName" type="text" maxlength="30" placeholder="예: 김병선" value="'
+      + esc((prefs.nickname || "").trim()) + '"></div>'
+      + '<p class="edu-field-label">목표 과정</p>'
+      + '<div class="edu-level-picker">'
+      + EDU_LEVELS.map(function (l) {
+        return '<label class="edu-level-opt"><input type="radio" name="eduOnboardLevel" value="' + l + '"'
+          + (l === "AIDA2" ? ' checked' : '') + '><span><strong>' + l + '</strong><em>' + esc(eduPlan(l).summary) + '</em></span></label>';
+      }).join("")
+      + '</div>'
+      + '<button type="button" class="btn-primary edu-gate-btn" data-edu-act="create-course">내 과정 시작하기</button>'
+      + '<p class="edu-note">등록한 계정 이메일(' + esc(account.email || "") + ')로 과정이 만들어집니다.</p>'
+      + '</div>';
+  }
+
+  function eduMyCourseHtml(course) {
+    var level = course.level || "AIDA2";
+    var plan = eduPlan(level);
+    var quota = plan.quota.map(function (q) {
+      var used = eduMyRequests(q.pool);
+      var confirmed = used.filter(function (r) { return r.status === "confirmed"; }).length;
+      var pending = used.filter(function (r) { return r.status === "pending"; }).length;
+      var left = Math.max(0, q.count - used.length);
+      return '<div class="edu-quota' + (left === 0 ? ' is-done' : '') + '">'
+        + '<span class="edu-quota-pool">' + esc(q.pool) + '</span>'
+        + '<strong class="edu-quota-left">' + left + '<em>/' + q.count + '일</em></strong>'
+        + '<span class="edu-quota-sub">확정 ' + confirmed + ' · 대기 ' + pending + '</span>'
+        + '</div>';
+    }).join("");
+
+    var theory = course.theory_done
+      ? '<span class="edu-chip is-ok">이론 완료' + (course.theory_at ? ' · ' + esc(eduFmtDateTime(course.theory_at)) : '') + '</span>'
+      : '<span class="edu-chip is-wait">이론 전</span>';
+
+    return '<div class="card edu-card">'
+      + '<div class="card-head edu-card-head">'
+      + '<h2>' + esc(course.student_name || "내 과정") + '</h2>'
+      + '<button type="button" class="link-btn" data-edu-act="change-level">과정 변경</button>'
+      + '</div>'
+      + '<div class="edu-course-line">'
+      + '<span class="edu-level-badge">' + esc(level) + '</span>'
+      + '<span class="edu-course-desc">' + esc(plan.summary) + '</span>'
+      + theory
+      + '</div>'
+      + '<div class="edu-quota-grid">' + quota + '</div>'
+      + '</div>';
+  }
+
+  function eduMyChecklistHtml(course) {
+    var level = course.level || "AIDA2";
+    var plan = eduPlan(level);
+    var checklist = course.checklist || {};
+    var total = 0, done = 0;
+    plan.groups.forEach(function (g) {
+      g.items.forEach(function (it) { total += 1; if (checklist[it.id]) done += 1; });
+    });
+    var pct = total ? Math.round((done / total) * 100) : 0;
+
+    var groups = plan.groups.map(function (g) {
+      var gdone = g.items.filter(function (it) { return !!checklist[it.id]; }).length;
+      var rows = g.items.map(function (it) {
+        return '<div class="edu-item is-readonly' + (checklist[it.id] ? ' is-checked' : '') + '">'
+          + '<span class="edu-tick">' + (checklist[it.id] ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
+          + '<span class="edu-item-name">' + esc(it.name)
+          + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
+          + '</div>';
+      }).join("");
+      return '<div class="edu-group">'
+        + '<div class="edu-group-head"><span>' + esc(g.name) + '</span>'
+        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></div>'
+        + rows + '</div>';
+    }).join("");
+
+    return '<div class="card edu-card">'
+      + '<div class="card-head edu-card-head"><h2>과정성취표</h2>'
+      + '<span class="edu-mini">강사 체크가 바로 반영</span></div>'
+      + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span>' + pct + '% · ' + done + '/' + total + '</span></div>'
+      + groups
+      + '</div>';
+  }
+
+  function eduRequestFormHtml(level) {
+    var plan = eduPlan(level);
+    var pools = plan.quota.filter(function (q) { return eduRemaining(level, q.pool) > 0; }).map(function (q) { return q.pool; });
+
+    if (!pools.length) {
+      return '<div class="card edu-card">'
+        + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
+        + '<p class="edu-empty">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p></div>';
+    }
+    if (pools.indexOf(edu.form.pool) < 0) edu.form.pool = pools[0];
+    if (!edu.form.date) edu.form.date = todayKey();
+    var pool = edu.form.pool;
+
+    var seg = pools.map(function (p) {
+      return '<button type="button" class="seg-btn' + (p === pool ? ' is-active' : '') + '" data-edu-act="pick-pool" data-pool="' + esc(p) + '" role="tab" aria-selected="' + (p === pool) + '">'
+        + esc(p === "딥스테이션" ? "딥스" : p) + '<em class="edu-seg-left">' + eduRemaining(level, p) + '</em></button>';
+    }).join("");
+
+    var fee = eduFeeInfo(pool, edu.form.date);
+
+    return '<div class="card edu-card" id="eduRequestCard">'
+      + '<div class="card-head edu-card-head"><h2>수업 신청</h2>'
+      + '<span class="edu-mini">' + esc(plan.summary) + '</span></div>'
+      + '<div class="segmented edu-pool-seg" role="tablist" aria-label="수영장 선택">' + seg + '</div>'
+      + '<div class="edu-form-row">'
+      + '<label class="edu-field-label" for="eduReqDate">날짜</label>'
+      + '<input class="field" id="eduReqDate" type="date" min="' + esc(todayKey()) + '" value="' + esc(edu.form.date) + '">'
+      + '<span class="edu-date-day" id="eduDateDay">' + esc(eduDayName(edu.form.date)) + '요일' + (EDU_HOLIDAYS[edu.form.date] ? ' · ' + esc(EDU_HOLIDAYS[edu.form.date]) : '') + '</span>'
+      + '</div>'
+      + '<div class="edu-slots" id="eduSlots">' + eduSlotsHtml(pool, edu.form.date) + '</div>'
+      + '<p class="edu-fee-line" id="eduFeeLine">입장료 · ' + esc(fee.text) + '</p>'
+      + '<p class="edu-note">입장료는 수업 3일 전부터 환불이 불가합니다. 잠실 3부(18:00)는 주말·공휴일에 운영하지 않아요.</p>'
+      + '<button type="button" class="btn-primary edu-apply-btn" data-edu-act="apply" id="eduApplyBtn"' + (edu.form.slot ? '' : ' disabled') + '>'
+      + (edu.form.slot ? esc(edu.form.slot) + ' 신청하기' : '회차를 골라 주세요') + '</button>'
+      + '</div>';
+  }
+
+  function eduSlotsHtml(pool, dateKeyValue) {
+    var states = eduSlotStates(pool, dateKeyValue);
+    return states.map(function (s) {
+      var on = edu.form.slot === s.label && !s.disabled;
+      return '<button type="button" class="edu-slot' + (on ? ' is-active' : '') + (s.disabled ? ' is-off' : '') + '"'
+        + (s.disabled ? ' disabled' : ' data-edu-act="pick-slot" data-slot="' + esc(s.label) + '"')
+        + '>'
+        + '<span class="edu-slot-label">' + esc(s.label) + '</span>'
+        + (s.disabled ? '<span class="edu-slot-reason">' + esc(s.reason) + '</span>' : '')
+        + '</button>';
+    }).join("");
+  }
+
+  function eduMyRequestsHtml() {
+    var list = (edu.requests || []).slice().sort(function (a, b) {
+      if (a.req_date === b.req_date) return String(a.req_slot).localeCompare(String(b.req_slot));
+      return String(a.req_date).localeCompare(String(b.req_date));
+    });
+    var rows = list.map(function (r) {
+      return '<li class="edu-req-row">'
+        + '<div class="edu-req-what">'
+        + '<strong>' + esc(r.pool) + ' · ' + esc(shortDate(r.req_date)) + ' ' + esc(r.req_slot) + '</strong>'
+        + '<span class="edu-mini">' + esc(r.level) + (r.fee_text ? ' · ' + esc(r.fee_text) : '') + '</span>'
+        + '</div>'
+        + eduStatusChip(r.status)
+        + '</li>';
+    }).join("");
+
+    return '<div class="card edu-card">'
+      + '<div class="card-head edu-card-head"><h2>내 신청 현황</h2>'
+      + '<span class="edu-mini">대기 중 → 강사 확정</span></div>'
+      + (rows ? '<ul class="edu-req-list">' + rows + '</ul>' : '<p class="edu-empty">아직 신청한 수업이 없어요.</p>')
+      + '</div>';
+  }
+
+  // ---------- 동작 ----------
+  function eduRefreshSlotsOnly() {
+    var pool = edu.form.pool;
+    var slots = $("#eduSlots");
+    if (slots) slots.innerHTML = eduSlotsHtml(pool, edu.form.date);
+    var fee = $("#eduFeeLine");
+    if (fee) fee.textContent = "입장료 · " + eduFeeInfo(pool, edu.form.date).text;
+    var day = $("#eduDateDay");
+    if (day) day.textContent = (eduDayName(edu.form.date) || "") + "요일" + (EDU_HOLIDAYS[edu.form.date] ? " · " + EDU_HOLIDAYS[edu.form.date] : "");
+    var apply = $("#eduApplyBtn");
+    if (apply) {
+      apply.disabled = !edu.form.slot;
+      apply.textContent = edu.form.slot ? edu.form.slot + " 신청하기" : "회차를 골라 주세요";
+    }
+  }
+
+  function eduPickPool(pool) {
+    edu.form.pool = pool;
+    edu.form.slot = "";
+    renderEducation();
+  }
+
+  function eduPickSlot(label) {
+    edu.form.slot = (edu.form.slot === label) ? "" : label;
+    eduRefreshSlotsOnly();
+  }
+
+  function eduOpenApplySheet() {
+    if (!edu.form.pool || !edu.form.date || !edu.form.slot) {
+      toast("수영장 · 날짜 · 회차를 골라 주세요.");
+      return;
+    }
+    var pool = edu.form.pool;
+    var dateKeyValue = edu.form.date;
+    var slot = edu.form.slot;
+    var fee = eduFeeInfo(pool, dateKeyValue);
+    var states = eduSlotStates(pool, dateKeyValue);
+    var chosen = states.filter(function (s) { return s.label === slot; })[0];
+    if (!chosen || chosen.disabled) {
+      toast("지금은 신청할 수 없는 회차예요. 날짜를 다시 확인해 주세요.");
+      return;
+    }
+
+    var info = POOL_INFO[pool];
+    var feeRows = info.fee
+      ? '<li><span>입장료</span><strong>' + esc(fee.text) + '</strong></li>'
+        + '<li class="edu-fee-rule"><span>평일</span><strong>' + eduMoney(info.fee.weekday) + '</strong></li>'
+        + '<li class="edu-fee-rule"><span>주말·공휴일</span><strong>' + eduMoney(info.fee.weekend) + '</strong></li>'
+      : '<li><span>입장료</span><strong>이론 교육 · 별도 없음</strong></li>';
+
+    var html = '<div class="edu-sheet">'
+      + '<ul class="edu-sheet-rows">'
+      + '<li><span>수업</span><strong>' + esc(pool) + ' · ' + esc(longDate(dateKeyValue)) + ' ' + esc(slot) + '</strong></li>'
+      + '<li><span>과정</span><strong>' + esc(edu.course ? edu.course.level : "") + '</strong></li>'
+      + feeRows.join("")
+      + '</ul>'
+      + '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
+      + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>'
+      + '<label class="edu-agree"><input type="checkbox" id="eduAgreeRefund" checked>'
+      + '<span>위 내용을 확인했고 신청에 동의합니다.</span></label>'
+      + '<p class="acc-err" id="eduApplyErr" hidden></p>'
+      + '<div class="edu-sheet-actions">'
+      + '<button type="button" class="btn-ghost" id="eduApplyCancel">취소</button>'
+      + '<button type="button" class="btn-primary" id="eduApplyConfirm">신청 접수</button>'
+      + '</div></div>';
+
+    openSheet("수업 신청 확인", html);
+    var errEl = $("#eduApplyErr");
+    function showErr(m) { if (errEl) { errEl.hidden = !m; errEl.textContent = m || ""; } }
+
+    var cancelBtn = $("#eduApplyCancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", closeSheet);
+
+    var okBtn = $("#eduApplyConfirm");
+    if (okBtn) {
+      okBtn.addEventListener("click", async function () {
+        var agreed = $("#eduAgreeRefund");
+        if (agreed && !agreed.checked) { showErr("환불 규정을 확인하고 동의해 주세요."); return; }
+        if (!eduNeedSb()) { showErr("클라우드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+        showErr("");
+        okBtn.disabled = true;
+        okBtn.textContent = "접수 중…";
+        try {
+          var res = await sb.rpc("submit_course_request", {
+            p_pool: pool,
+            p_date: dateKeyValue,
+            p_slot: slot,
+            p_fee_text: info.fee ? fee.text : "이론 교육 (입장료 없음)"
+          });
+          if (res.error) throw res.error;
+          closeSheet();
+          edu.form.slot = "";
+          await eduLoad(true);
+          toast("수업 신청을 접수했어요. 강사 확인 뒤 확정됩니다.");
+        } catch (err) {
+          showErr(eduErrorText(err));
+          okBtn.disabled = false;
+          okBtn.textContent = "신청 접수";
+        }
+      });
+    }
+  }
+
+  function eduErrorText(err) {
+    var msg = errText(err);
+    var low = msg.toLowerCase();
+    if (low.indexOf("duplicate key") >= 0) return "이미 등록된 이메일이에요.";
+    if (low.indexOf("row-level security") >= 0) return "권한이 없어요. 로그인 상태를 확인해 주세요.";
+    if (low.indexOf("failed to fetch") >= 0 || low.indexOf("network") >= 0) return "인터넷 연결을 확인해 주세요.";
+    return msg || "처리하지 못했어요.";
+  }
+
+  async function eduCreateCourse() {
+    var nameEl = $("#eduOnboardName");
+    var name = nameEl ? nameEl.value.trim() : "";
+    var picked = document.querySelector('input[name="eduOnboardLevel"]:checked');
+    var level = picked ? picked.value : "AIDA2";
+    if (!name) { toast("이름을 입력해 주세요."); return; }
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    try {
+      var res = await sb.rpc("set_my_course", { p_name: name, p_level: level, p_force_level: false });
+      if (res.error) throw res.error;
+      await eduLoad(true);
+      toast(level + " 과정을 시작했어요.");
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  function eduChangeLevel() {
+    if (!edu.course) return;
+    var current = edu.course.level || "AIDA2";
+    var next = current === "AIDA2" ? "AIDA3" : current === "AIDA3" ? "AIDA4" : "AIDA2";
+    if (!window.confirm("과정을 " + next + "(으)로 바꿀까요?\n\n성취표 항목이 " + next + " 기준으로 바뀝니다. 강사에게도 함께 보입니다.")) return;
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    sb.rpc("set_my_course", {
+      p_name: edu.course.student_name || "",
+      p_level: next,
+      p_force_level: true
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      return eduLoad(true);
+    }).then(function () {
+      toast("과정을 " + next + "(으)로 바꿨어요.");
+    }).catch(function (err) {
+      toast(eduErrorText(err));
+    });
+  }
+
+  // 강사 — 교육생 추가
+  async function eduAddStudent() {
+    var emailEl = $("#eduAddEmail");
+    var nameEl = $("#eduAddName");
+    var levelEl = $("#eduAddLevel");
+    var email = emailEl ? emailEl.value.trim() : "";
+    var name = nameEl ? nameEl.value.trim() : "";
+    var level = levelEl ? levelEl.value : "AIDA2";
+    if (!email) { toast("이메일을 입력해 주세요."); return; }
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    try {
+      var res = await sb.rpc("admin_upsert_student_course", {
+        p_id: null, p_email: email, p_name: name, p_level: level, p_notes: ""
+      });
+      if (res.error) throw res.error;
+      edu.addOpen = false;
+      if (res.data) edu.studentId = res.data;
+      await eduLoad(true);
+      toast("교육생을 추가했어요.");
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  // 강사 — 성취표 저장
+  function eduGatherProgress() {
+    var checklist = {};
+    $$('#eduChecklist input[type="checkbox"]').forEach(function (cb) {
+      if (cb.checked) checklist[cb.getAttribute("data-edu-check")] = true;
+    });
+    var theory = $("#eduTheoryDone");
+    var theoryAt = $("#eduTheoryAt");
+    var iso = null;
+    if (theory && theory.checked) {
+      var raw = theoryAt && theoryAt.value ? theoryAt.value : "";
+      var d = raw ? new Date(raw) : new Date();
+      if (isNaN(d.getTime())) d = new Date();
+      iso = d.toISOString();
+    }
+    return {
+      checklist: checklist,
+      theoryDone: !!(theory && theory.checked),
+      theoryAt: iso
+    };
+  }
+
+  function eduUpdateProgressBar() {
+    var s = eduSelectedStudent();
+    if (!s) return;
+    var plan = eduPlan(s.level || "AIDA2");
+    var state = eduGatherProgress();
+    var total = 0, done = 0;
+    plan.groups.forEach(function (g) {
+      g.items.forEach(function (it) { total += 1; if (state.checklist[it.id]) done += 1; });
+    });
+    var pct = total ? Math.round((done / total) * 100) : 0;
+    var bar = $(".edu-editor .edu-progress i");
+    var txt = $("#eduProgressText");
+    if (bar) bar.style.width = pct + "%";
+    if (txt) txt.textContent = pct + "% · " + done + "/" + total;
+    $$(".edu-editor .edu-group").forEach(function (group) {
+      var boxes = $$('input[type="checkbox"]', group);
+      var checked = boxes.filter(function (b) { return b.checked; }).length;
+      var count = $(".edu-group-count", group);
+      if (count) count.textContent = checked + "/" + boxes.length;
+    });
+  }
+
+  function eduQueueSave() {
+    var stateEl = $("#eduSaveState");
+    if (stateEl) stateEl.textContent = "저장 중…";
+    clearTimeout(edu.saveTimer);
+    edu.saveTimer = setTimeout(function () { eduSaveProgress(); }, 600);
+  }
+
+  async function eduSaveProgress() {
+    var s = eduSelectedStudent();
+    if (!s || !eduNeedSb()) return;
+    var state = eduGatherProgress();
+    try {
+      var res = await sb.rpc("admin_save_student_progress", {
+        p_id: s.id,
+        p_theory_done: state.theoryDone,
+        p_theory_at: state.theoryAt,
+        p_checklist: state.checklist
+      });
+      if (res.error) throw res.error;
+      s.checklist = state.checklist;
+      s.theory_done = state.theoryDone;
+      s.theory_at = state.theoryAt;
+      edu.saveState = "저장됨 · " + eduFmtDateTime(new Date().toISOString()).slice(11);
+      var stateEl = $("#eduSaveState");
+      if (stateEl) stateEl.textContent = edu.saveState;
+    } catch (err) {
+      var stateEl2 = $("#eduSaveState");
+      if (stateEl2) stateEl2.textContent = "저장 실패 · " + eduErrorText(err);
+      toast("성취표를 저장하지 못했어요: " + eduErrorText(err));
+    }
+  }
+
+  async function eduSaveStudentMeta(fields) {
+    var s = eduSelectedStudent();
+    if (!s || !eduNeedSb()) return;
+    try {
+      var res = await sb.rpc("admin_upsert_student_course", {
+        p_id: s.id,
+        p_email: s.email,
+        p_name: s.student_name || "",
+        p_level: fields.level || s.level || "AIDA2",
+        p_notes: fields.notes !== undefined ? fields.notes : (s.notes || "")
+      });
+      if (res.error) throw res.error;
+      if (fields.level) s.level = fields.level;
+      if (fields.notes !== undefined) s.notes = fields.notes;
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  // 강사 — 알림 처리
+  async function eduNotiAction(act, id) {
+    var n = (edu.notifications || []).filter(function (x) { return x.id === id; })[0];
+    if (!n) return;
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    try {
+      if (act === "noti-confirm" || act === "noti-reject") {
+        if (!n.request_id) { toast("연결된 신청을 찾지 못했어요."); return; }
+        var res = await sb.rpc("admin_set_request_status", {
+          p_id: n.request_id,
+          p_status: act === "noti-confirm" ? "confirmed" : "rejected"
+        });
+        if (res.error) throw res.error;
+        await eduLoad(true);
+        toast(act === "noti-confirm" ? "수업을 확정했어요." : "신청을 반려했어요.");
+      } else if (act === "noti-read") {
+        var res2 = await sb.rpc("admin_mark_notification_read", { p_id: id });
+        if (res2.error) throw res2.error;
+        n.is_read = true;
+        await eduLoad(true);
+      } else if (act === "noti-delete") {
+        if (!window.confirm("이 알림을 알림함에서 지울까요?\n\n신청 내역은 그대로 남습니다.")) return;
+        var res3 = await sb.rpc("admin_delete_notification", { p_id: id });
+        if (res3.error) throw res3.error;
+        await eduLoad(true);
+        toast("알림을 지웠어요.");
+      }
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  // 강사 — 휴무일
+  async function eduAddClosure() {
+    var poolEl = $("#eduClosurePool");
+    var dateEl = $("#eduClosureDate");
+    var slotEl = $("#eduClosureSlot");
+    var reasonEl = $("#eduClosureReason");
+    var pool = poolEl ? poolEl.value : "잠실";
+    var date = dateEl ? dateEl.value : "";
+    var slot = slotEl ? slotEl.value : "";
+    var reason = reasonEl ? reasonEl.value.trim() : "";
+    if (!date) { toast("날짜를 골라 주세요."); return; }
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    try {
+      var res = await sb.rpc("admin_add_pool_closure", {
+        p_pool: pool, p_date: date, p_slot: slot || null, p_reason: reason
+      });
+      if (res.error) throw res.error;
+      await eduLoad(true);
+      toast(pool + " " + shortDate(date) + (slot ? " " + slot : " 종일") + "을 신청 불가로 등록했어요.");
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  async function eduDeleteClosure(id) {
+    if (!window.confirm("이 휴무일을 해제할까요? 다시 신청할 수 있게 됩니다.")) return;
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    try {
+      var res = await sb.rpc("admin_delete_pool_closure", { p_id: id });
+      if (res.error) throw res.error;
+      await eduLoad(true);
+      toast("휴무일을 해제했어요.");
+    } catch (err) {
+      toast(eduErrorText(err));
+    }
+  }
+
+  // ---------- 이벤트 (위임) ----------
+  function onEduBodyClick(ev) {
+    var el = ev.target.closest("[data-edu-act]");
+    if (!el || !$("#eduBody") || !$("#eduBody").contains(el)) return;
+    var act = el.getAttribute("data-edu-act");
+    if (act === "login") { openAccountSheet("signin"); return; }
+    if (act === "reload") { edu.loaded = false; eduLoad(true); return; }
+    if (act === "pick-student") {
+      clearTimeout(edu.saveTimer);
+      edu.studentId = el.getAttribute("data-id");
+      edu.addOpen = false;
+      renderEducation();
+      return;
+    }
+    if (act === "toggle-add") {
+      edu.addOpen = !edu.addOpen;
+      renderEducation();
+      return;
+    }
+    if (act === "add-student") { eduAddStudent(); return; }
+    if (act === "save-progress") { eduSaveProgress(); return; }
+    if (act === "noti-confirm" || act === "noti-reject" || act === "noti-read" || act === "noti-delete") {
+      eduNotiAction(act, el.getAttribute("data-id"));
+      return;
+    }
+    if (act === "add-closure") { eduAddClosure(); return; }
+    if (act === "del-closure") { eduDeleteClosure(el.getAttribute("data-id")); return; }
+    if (act === "create-course") { eduCreateCourse(); return; }
+    if (act === "change-level") { eduChangeLevel(); return; }
+    if (act === "pick-pool") { eduPickPool(el.getAttribute("data-pool")); return; }
+    if (act === "pick-slot") { eduPickSlot(el.getAttribute("data-slot")); return; }
+    if (act === "apply") { eduOpenApplySheet(); return; }
+  }
+
+  function onEduBodyChange(ev) {
+    var t = ev.target;
+    if (!t || !t.closest || !$("#eduBody") || !$("#eduBody").contains(t)) return;
+
+    if (t.id === "eduReqDate") {
+      edu.form.date = t.value || todayKey();
+      edu.form.slot = "";
+      eduRefreshSlotsOnly();
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
+      eduUpdateProgressBar();
+      eduQueueSave();
+      return;
+    }
+    if (t.id === "eduTheoryDone") {
+      var at = $("#eduTheoryAt");
+      if (t.checked && at && !at.value) {
+        at.value = eduLocalInput(new Date().toISOString());
+      }
+      eduQueueSave();
+      return;
+    }
+    if (t.id === "eduTheoryAt") {
+      eduQueueSave();
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-edu-level")) {
+      var level = t.value;
+      var s = eduSelectedStudent();
+      if (s) {
+        s.level = level;
+        eduSaveStudentMeta({ level: level });
+        renderEducation();
+        toast(level + " 성취표로 바꿨어요.");
+      }
+      return;
+    }
+    if (t.id === "eduNotes") {
+      eduSaveStudentMeta({ notes: t.value });
+      return;
+    }
+  }
+
+  function bindEducationEvents() {
+    var body = $("#eduBody");
+    if (!body || body.dataset.eduBound) return;
+    body.dataset.eduBound = "1";
+    body.addEventListener("click", onEduBodyClick);
+    body.addEventListener("change", onEduBodyChange);
+  }
+
   // ---------- 탭 ----------
   function setTab(name) {
-    if (["home", "breath", "schedule", "buddy"].indexOf(name) < 0) name = "home";
+    if (["home", "breath", "schedule", "edu", "buddy"].indexOf(name) < 0) name = "home";
     state.tab = name;
     $$(".view").forEach(function (v) {
       v.classList.toggle("is-active", v.getAttribute("data-view") === name);
@@ -2774,6 +4057,15 @@
       } else {
         refreshScheduleViews();
       }
+    }
+    if (name === "edu") {
+      renderEducation();
+      if (useCloud() && sb && state.cloudReady) {
+        eduLoad(false).catch(function () {});
+      }
+      eduStartPoll();
+    } else {
+      eduStopPoll();
     }
   }
 
@@ -5678,6 +6970,8 @@
     renderBreath();
     renderScheduleChrome();
     renderPosts();
+    bindEducationEvents();
+    renderEducation();
 
     var params = new URLSearchParams(window.location.search);
     var tabParam = params.get("tab");
