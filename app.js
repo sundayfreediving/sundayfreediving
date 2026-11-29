@@ -3023,7 +3023,9 @@
     error: "",
     course: null,
     students: [],
-    studentId: "",
+    // 마지막으로 고른 교육생 — 앱을 다시 열어도 그 사람으로 열린다 (v1.5.9)
+    studentId: (function () { var v = lsGet("sfd.eduStudent", ""); return typeof v === "string" ? v : ""; })(),
+    chipScroll: 0,
     requests: [],
     notifications: [],
     closures: [],
@@ -3263,7 +3265,10 @@
         var st = await sb.from("student_courses").select("*").order("student_name", { ascending: true });
         if (st.error) throw st.error;
         edu.students = st.data || [];
-        if (edu.studentId && !edu.students.some(function (s) { return s.id === edu.studentId; })) edu.studentId = "";
+        if (edu.studentId && !edu.students.some(function (s) { return s.id === edu.studentId; })) {
+          edu.studentId = "";
+          lsSet("sfd.eduStudent", "");
+        }
         if (!edu.studentId && edu.students.length) edu.studentId = edu.students[0].id;
 
         var rq = await sb.from("course_requests").select("*").order("created_at", { ascending: false }).limit(300);
@@ -3354,7 +3359,9 @@
       html = '<div class="card edu-card edu-error-card"><p class="edu-empty">' + esc(edu.error) + '</p>'
         + '<button type="button" class="btn-ghost btn-small" data-edu-act="reload">다시 불러오기</button></div>' + html;
     }
+    var prevChipScroll = eduReadChipScroll();
     body.innerHTML = html;
+    eduRestoreChipScroll(prevChipScroll);
   }
 
   function eduLoginGateHtml() {
@@ -3432,10 +3439,62 @@
     return (edu.students || []).filter(function (s) { return s.id === edu.studentId; })[0] || null;
   }
 
+  // 교육생 칩 목록의 가로 스크롤 위치 — 다시 그려도 그 자리에 그대로 둔다 (v1.5.9)
+  function eduChipWrap() {
+    var body = $("#eduBody");
+    return body ? body.querySelector(".edu-student-chips") : null;
+  }
+
+  function eduReadChipScroll() {
+    var wrap = eduChipWrap();
+    // 숨겨진 탭에서는 폭이 0으로 잠혀 위치를 읽을 수 없으니 저장값을 그대로 둔다.
+    if (wrap && wrap.clientWidth > 0) edu.chipScroll = wrap.scrollLeft || 0;
+    return edu.chipScroll || 0;
+  }
+
+  function eduRestoreChipScroll(value) {
+    var wrap = eduChipWrap();
+    if (!wrap || wrap.clientWidth <= 0) return;
+    var target = Math.max(0, Number(value) || 0);
+    var max = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
+    wrap.scrollLeft = Math.min(target, max);
+    edu.chipScroll = wrap.scrollLeft || 0;
+  }
+
+  function eduRevealActiveChip() {
+    var wrap = eduChipWrap();
+    if (!wrap || wrap.clientWidth <= 0) return;
+    var act = wrap.querySelector(".edu-student-chip.is-active");
+    if (!act) return;
+    var wr = wrap.getBoundingClientRect();
+    var ar = act.getBoundingClientRect();
+    if (ar.left < wr.left) wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (wr.left - ar.left) - 8);
+    else if (ar.right > wr.right) wrap.scrollLeft = wrap.scrollLeft + (ar.right - wr.right) + 8;
+    edu.chipScroll = wrap.scrollLeft || 0;
+  }
+
+  // 전체를 다시 그리지 않고 선택 표시·성취표만 바꾼다 (칩 스크롤이 튀지 않게)
+  function eduPaintStudentSelection() {
+    $$('button[data-edu-act="pick-student"]').forEach(function (btn) {
+      var on = btn.getAttribute("data-id") === edu.studentId;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function eduPaintEditor() {
+    var host = $("#eduEditorHost");
+    if (!host) { renderEducation(); return; }
+    var s = eduSelectedStudent();
+    if (s) host.innerHTML = eduStudentEditorHtml(s);
+    else if (!(edu.students || []).length) host.innerHTML = '<p class="edu-empty">아직 등록된 교육생이 없어요. 이메일로 추가해 주세요.</p>';
+    else host.innerHTML = "";
+  }
+
   function eduStudentManagerHtml() {
     var chips = (edu.students || []).map(function (s) {
       var on = s.id === edu.studentId;
-      return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '">'
+      return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
         + '<span class="edu-chip-name">' + esc(s.student_name || s.email) + '</span>'
         + '<em>' + esc(s.level || "AIDA2") + ' · 수영장 ' + eduPoolList(s).length + '/' + eduPoolTotal(s.level) + '</em>'
         + '</button>';
@@ -3471,7 +3530,7 @@
       + '<button type="button" class="link-btn" data-edu-act="toggle-add">+ 교육생 추가</button></div>'
       + '<div class="edu-student-chips">' + (chips || '<span class="edu-mini">등록된 교육생 없음</span>') + '</div>'
       + addForm
-      + body
+      + '<div id="eduEditorHost">' + body + '</div>'
       + '</div>';
   }
 
@@ -4338,9 +4397,18 @@
     if (act === "reload") { edu.loaded = false; eduLoad(true); return; }
     if (act === "pick-student") {
       clearTimeout(edu.saveTimer);
-      edu.studentId = el.getAttribute("data-id");
+      var pickId = el.getAttribute("data-id");
+      if (pickId === edu.studentId) return;
+      var wasAddOpen = edu.addOpen;
+      edu.studentId = pickId;
       edu.addOpen = false;
-      renderEducation();
+      edu.saveState = "";
+      lsSet("sfd.eduStudent", pickId);
+      // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
+      if (wasAddOpen || !$("#eduEditorHost")) { renderEducation(); return; }
+      eduPaintStudentSelection();
+      eduPaintEditor();
+      eduRevealActiveChip();
       return;
     }
     if (act === "toggle-add") {
