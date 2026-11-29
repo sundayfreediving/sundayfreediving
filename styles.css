@@ -4710,3 +4710,98 @@ svg {
 }
 .edu-req-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
 .edu-rental-memo { line-height: 1.35; }
+
+/* v1.5.1b — 장비 렌탈 체크리스트 · 실시간 합산 */
+.edu-opt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.edu-opt-head strong { font-size: 13.5px; font-weight: 750; letter-spacing: -0.01em; }
+.edu-rental-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.edu-rental-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.edu-rental-chip input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+.edu-rental-name { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.25; }
+.edu-rental-price { flex: none; font-style: normal; font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.edu-rental-price.is-free { color: #1b7a4b; }
+.edu-rental-chip.is-on { border-color: var(--teal); background: var(--teal-soft); }
+@media (prefers-color-scheme: dark) {
+  .edu-rental-price.is-free { color: #7fe0ac; }
+}
+.edu-rental-caution {
+  list-style: none;
+  margin: 9px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.edu-rental-caution li {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.edu-total-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.edu-total-list { list-style: none; margin: 0; padding: 0; }
+.edu-total-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.edu-total-list li strong { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.edu-total-list li strong em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+.edu-total-list li.is-total {
+  margin-top: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-strong);
+}
+.edu-total-list li.is-total span { font-size: 12.5px; font-weight: 750; color: var(--ink); }
+.edu-total-list li.is-total strong { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--teal); }
+.edu-chip.is-total { color: var(--teal); background: var(--teal-soft); }
+.edu-sheet-block { margin-bottom: 10px; }
+.edu-sheet-mini { list-style: none; margin: 0; padding: 0; }
+.edu-sheet-mini li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.edu-sheet-mini li strong { font-weight: 650; color: var(--ink); }
