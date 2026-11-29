@@ -3364,10 +3364,7 @@
     body.innerHTML = html;
     eduRestoreChipScroll(prevChipScroll);
     // 앱을 새로 열었을 때는 기억해 둔 교육생 칩이 보이게 한 번만 맞춰 준다.
-    if (edu.revealPending) {
-      eduRevealActiveChip();
-      edu.revealPending = false;
-    }
+    if (edu.revealPending && eduRevealActiveChip()) edu.revealPending = false;
   }
 
   function eduLoginGateHtml() {
@@ -3469,14 +3466,15 @@
 
   function eduRevealActiveChip() {
     var wrap = eduChipWrap();
-    if (!wrap || wrap.clientWidth <= 0) return;
+    if (!wrap || wrap.clientWidth <= 0) return false;
     var act = wrap.querySelector(".edu-student-chip.is-active");
-    if (!act) return;
+    if (!act) return false;
     var wr = wrap.getBoundingClientRect();
     var ar = act.getBoundingClientRect();
     if (ar.left < wr.left) wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (wr.left - ar.left) - 8);
     else if (ar.right > wr.right) wrap.scrollLeft = wrap.scrollLeft + (ar.right - wr.right) + 8;
     edu.chipScroll = wrap.scrollLeft || 0;
+    return true;
   }
 
   // 전체를 다시 그리지 않고 선택 표시·성취표만 바꾼다 (칩 스크롤이 튀지 않게)
