@@ -3025,7 +3025,6 @@
     students: [],
     // 마지막으로 고른 교육생 — 앱을 다시 열어도 그 사람으로 열린다 (v1.5.9)
     studentId: (function () { var v = lsGet("sfd.eduStudent", ""); return typeof v === "string" ? v : ""; })(),
-    revealPending: true,
     chipScroll: 0,
     requests: [],
     notifications: [],
@@ -3362,9 +3361,8 @@
     }
     var prevChipScroll = eduReadChipScroll();
     body.innerHTML = html;
-    eduRestoreChipScroll(prevChipScroll);
-    // 앱을 새로 열었을 때는 기억해 둔 교육생 칩이 보이게 한 번만 맞춰 준다.
-    if (edu.revealPending && eduRevealActiveChip()) edu.revealPending = false;
+    // 칩 줄의 스크롤은 그대로 두고, 기억해 둔 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
+    if (eduRestoreChipScroll(prevChipScroll) && !edu.chipScroll) eduRevealActiveChip();
   }
 
   function eduLoginGateHtml() {
@@ -3457,11 +3455,12 @@
 
   function eduRestoreChipScroll(value) {
     var wrap = eduChipWrap();
-    if (!wrap || wrap.clientWidth <= 0) return;
+    if (!wrap || wrap.clientWidth <= 0) return false;
     var target = Math.max(0, Number(value) || 0);
     var max = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
     wrap.scrollLeft = Math.min(target, max);
     edu.chipScroll = wrap.scrollLeft || 0;
+    return true;
   }
 
   function eduRevealActiveChip() {
