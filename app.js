@@ -2868,37 +2868,43 @@
       ],
       groups: [
         {
-          key: "theory", name: "이론",
+          key: "theory", name: "강의실",
           items: [
-            { id: "a2-t-1", name: "호흡 주기 · 원 풀 브레스", hint: "복식호흡과 이완" },
-            { id: "a2-t-2", name: "숨참기 생리와 블랙아웃 이해" },
-            { id: "a2-t-3", name: "이퀄라이징 기초 · 보일 법칙" },
-            { id: "a2-t-4", name: "장비 선택과 관리", hint: "마스크 · 오리발 · 웨이트" },
-            { id: "a2-t-5", name: "버디 시스템과 안전 절차" },
-            { id: "a2-t-6", name: "종목 이해", hint: "STA · DYN · CWT · FIM" },
-            { id: "a2-t-7", name: "이론 시험 75% 이상" }
+            { id: "a2-t-1", name: "의료진술서" },
+            { id: "a2-t-2", name: "책임면제 및 위험부담 동의서" },
+            { id: "a2-t-3", name: "이론시험 (점수: __/100)" }
           ]
         },
         {
-          key: "pool", name: "수영장",
+          key: "pool", name: "제한수역",
           items: [
-            { id: "a2-p-1", name: "이완 자세와 원 풀 브레스" },
-            { id: "a2-p-2", name: "STA 2:00 이상" },
-            { id: "a2-p-3", name: "바이핀 자세와 킥" },
-            { id: "a2-p-4", name: "DYN 40m 이상" },
-            { id: "a2-p-5", name: "STA 버디 · LMC 대응" },
-            { id: "a2-p-6", name: "DYN 버디 절차", hint: "한 팔 거리 · 스노클" }
+            { id: "a2-p-1", name: "스노클링 300m / 수영 200m" },
+            { id: "a2-p-2", name: "긴장완화" },
+            { id: "a2-p-3", name: "호흡법" },
+            { id: "a2-p-4", name: "STA 버디하기" },
+            { id: "a2-p-5", name: "STA ≥ 2분 (__분__초)" },
+            { id: "a2-p-6", name: "STA 구조" },
+            { id: "a2-p-7", name: "DYN 버디하기" },
+            { id: "a2-p-8", name: "DYN 핀차기" },
+            { id: "a2-p-9", name: "DYN ≥ 40m (__m)" },
+            { id: "a2-p-10", name: "DYN 구조" }
           ]
         },
         {
-          key: "depth", name: "딥풀",
+          key: "depth", name: "개방수역",
           items: [
-            { id: "a2-d-1", name: "덕다이브와 수직 하강" },
-            { id: "a2-d-2", name: "수심 이퀄라이징 (프렌젤)" },
-            { id: "a2-d-3", name: "CWT 12m 이상 (바이핀)" },
-            { id: "a2-d-4", name: "10m 버디잉" },
-            { id: "a2-d-5", name: "5~10m 구조 (LMC · BO)" },
-            { id: "a2-d-6", name: "부력과 웨이트 관리" }
+            { id: "a2-d-1", name: "FIM" },
+            { id: "a2-d-2", name: "랜야드 빠른 제거 (선택 사항)" },
+            { id: "a2-d-3", name: "적절한 방향전환" },
+            { id: "a2-d-4", name: "압력평형" },
+            { id: "a2-d-5", name: "덕다이브" },
+            { id: "a2-d-6", name: "CWT 자세" },
+            { id: "a2-d-7", name: "CWT 유도줄 방향 읽기" },
+            { id: "a2-d-8", name: "CWT 핀차기" },
+            { id: "a2-d-9", name: "CWT 버디하기" },
+            { id: "a2-d-10", name: "CWT 12~20m (__m)" },
+            { id: "a2-d-11", name: "수면에서 구조" },
+            { id: "a2-d-12", name: "수심 5~10m 구조" }
           ]
         }
       ]
