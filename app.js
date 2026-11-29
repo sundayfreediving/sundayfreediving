@@ -3028,6 +3028,10 @@
     return d.getDay() === 0 || d.getDay() === 6;
   }
 
+  function eduValidDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) && !isNaN(keyToDate(value).getTime());
+  }
+
   function eduDayName(dateKeyValue) {
     var d = keyToDate(dateKeyValue);
     return isNaN(d.getTime()) ? "" : WEEK[d.getDay()];
@@ -3076,7 +3080,7 @@
   function eduSlotStates(pool, dateKeyValue) {
     var info = POOL_INFO[pool];
     if (!info) return [];
-    if (!dateKeyValue) {
+    if (!eduValidDate(dateKeyValue)) {
       return info.slots.map(function (s) {
         return { key: s.key, label: s.label, disabled: true, reason: "날짜를 골라 주세요" };
       });
@@ -3552,7 +3556,7 @@
         + '<p class="edu-empty">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p></div>';
     }
     if (pools.indexOf(edu.form.pool) < 0) edu.form.pool = pools[0];
-    if (!edu.form.date) edu.form.date = todayKey();
+    if (!eduValidDate(edu.form.date)) edu.form.date = todayKey();
     var pool = edu.form.pool;
 
     var seg = pools.map(function (p) {
@@ -3642,7 +3646,7 @@
   }
 
   function eduOpenApplySheet() {
-    if (!edu.form.pool || !edu.form.date || !edu.form.slot) {
+    if (!edu.form.pool || !eduValidDate(edu.form.date) || !edu.form.slot) {
       toast("수영장 · 날짜 · 회차를 골라 주세요.");
       return;
     }
@@ -3990,7 +3994,12 @@
     if (!t || !t.closest || !$("#eduBody") || !$("#eduBody").contains(t)) return;
 
     if (t.id === "eduReqDate") {
-      edu.form.date = t.value || todayKey();
+      if (!eduValidDate(t.value)) {
+        toast("날짜를 다시 골라 주세요.");
+        t.value = eduValidDate(edu.form.date) ? edu.form.date : todayKey();
+        return;
+      }
+      edu.form.date = t.value;
       edu.form.slot = "";
       eduRefreshSlotsOnly();
       return;
