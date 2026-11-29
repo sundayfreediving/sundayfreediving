@@ -2919,38 +2919,45 @@
       ],
       groups: [
         {
-          key: "theory", name: "이론",
+          key: "theory", name: "강의실",
           items: [
-            { id: "a3-t-1", name: "생리학 심화", hint: "폐 · 횡격막 · 잔기량" },
-            { id: "a3-t-2", name: "이퀄라이징 심화 (프렌젤)" },
-            { id: "a3-t-3", name: "압력 손상 · 바로트라우마" },
-            { id: "a3-t-4", name: "얕은 물 블랙아웃(SWB)과 구조" },
-            { id: "a3-t-5", name: "훈련 개념 · CO2/O2 테이블" },
-            { id: "a3-t-6", name: "감압병 · 수면 간격" },
-            { id: "a3-t-7", name: "프리다이버 행동 규범" },
-            { id: "a3-t-8", name: "이론 시험 75% 이상" }
+            { id: "a3-t-1", name: "의료진술서" },
+            { id: "a3-t-2", name: "책임면제 및 위험부담 동의서" },
+            { id: "a3-t-3", name: "O2, CO2 테이블" },
+            { id: "a3-t-4", name: "이론시험 (점수: __/100)" }
           ]
         },
         {
-          key: "pool", name: "수영장",
+          key: "pool", name: "제한수역",
           items: [
-            { id: "a3-p-1", name: "STA 2:45 이상" },
-            { id: "a3-p-2", name: "DYN 55m 이상" },
-            { id: "a3-p-3", name: "STA · DYN LMC/BO 구조" },
-            { id: "a3-p-4", name: "50m 표면 견인" },
-            { id: "a3-p-5", name: "15m 경련 셀프 구조", hint: "팔만 사용" },
-            { id: "a3-p-6", name: "10m 마스크 없이 셀프 상승" }
+            { id: "a3-p-1", name: "STA 버디하기" },
+            { id: "a3-p-2", name: "STA ≥ 2.45분 (__분)" },
+            { id: "a3-p-3", name: "STA 구조" },
+            { id: "a3-p-4", name: "DYN 부력 확인" },
+            { id: "a3-p-5", name: "DYN CO2 테이블" },
+            { id: "a3-p-6", name: "DYN 버디하기" },
+            { id: "a3-p-7", name: "DYN 핀차기" },
+            { id: "a3-p-8", name: "DYN ≥ 55m (__m)" },
+            { id: "a3-p-9", name: "DYN 구조" }
           ]
         },
         {
-          key: "depth", name: "딥풀",
+          key: "depth", name: "개방수역",
           items: [
-            { id: "a3-d-1", name: "CWT 24m 이상" },
-            { id: "a3-d-2", name: "프리폴 자세와 회전" },
-            { id: "a3-d-3", name: "15m 버디잉" },
-            { id: "a3-d-4", name: "10~15m 구조 (LMC · BO)" },
-            { id: "a3-d-5", name: "부력 · 웨이트 미세 조정" },
-            { id: "a3-d-6", name: "수면 간격과 훈련 계획" }
+            { id: "a3-d-1", name: "중성부력" },
+            { id: "a3-d-2", name: "랜야드 빠른 제거" },
+            { id: "a3-d-3", name: "적절한 방향 전환" },
+            { id: "a3-d-4", name: "수심 10m 마스크 분실" },
+            { id: "a3-d-5", name: "수심 15m 양팔만 사용 상승" },
+            { id: "a3-d-6", name: "CWT 유도줄 방향 읽기" },
+            { id: "a3-d-7", name: "CWT 핀차기" },
+            { id: "a3-d-8", name: "CWT 버디하기" },
+            { id: "a3-d-9", name: "CWT ≥ 24~30m (__m)" },
+            { id: "a3-d-10", name: "자유하강" },
+            { id: "a3-d-11", name: "프렌젤 압력평형" },
+            { id: "a3-d-12", name: "수면에서 구조" },
+            { id: "a3-d-13", name: "50m 끌기" },
+            { id: "a3-d-14", name: "수심 10~15m 구조" }
           ]
         }
       ]
@@ -2964,41 +2971,43 @@
       ],
       groups: [
         {
-          key: "theory", name: "이론",
+          key: "theory", name: "강의실",
           items: [
-            { id: "a4-t-1", name: "물리 법칙", hint: "Dalton · Boyle · Henry" },
-            { id: "a4-t-2", name: "감압병과 질소 마취" },
-            { id: "a4-t-3", name: "실패 수심(Failure depth) 이해" },
-            { id: "a4-t-4", name: "폐 용적(VC · RV)과 스트레칭" },
-            { id: "a4-t-5", name: "FRC 다이빙" },
-            { id: "a4-t-6", name: "마우스필 이퀄라이징" },
-            { id: "a4-t-7", name: "패킹과 웨이트" },
-            { id: "a4-t-8", name: "피트니스 · 영양 · 훈련 설계" },
-            { id: "a4-t-9", name: "이론 시험 75% 이상" }
+            { id: "a4-t-1", name: "의료진술서" },
+            { id: "a4-t-2", name: "책임면제 및 위험부담 동의서" },
+            { id: "a4-t-3", name: "응급처치 및 심폐소생술 사본" },
+            { id: "a4-t-4", name: "전신 스트레칭" },
+            { id: "a4-t-5", name: "폐 스트레칭" },
+            { id: "a4-t-6", name: "이론시험 (점수: __/100)" }
           ]
         },
         {
-          key: "pool", name: "수영장",
+          key: "pool", name: "제한수역",
           items: [
-            { id: "a4-p-1", name: "STA 3:30 이상" },
-            { id: "a4-p-2", name: "DYN 70m 이상" },
-            { id: "a4-p-3", name: "LMC · BO 구조 (2인 리프트)" },
-            { id: "a4-p-4", name: "50m 표면 견인" },
-            { id: "a4-p-5", name: "15m 경련 BO 구조" },
-            { id: "a4-p-6", name: "20m 마스크 없이 셀프 구조" },
-            { id: "a4-p-7", name: "20m 경련 셀프 구조" },
-            { id: "a4-p-8", name: "다이내믹 트레이닝 직접 설계" }
+            { id: "a4-p-1", name: "STA 지도하기" },
+            { id: "a4-p-2", name: "STA ≥ 3:30" },
+            { id: "a4-p-3", name: "STA 구조" },
+            { id: "a4-p-4", name: "DYN ≥ 70m (__m)" },
+            { id: "a4-p-5", name: "DYN 핀차기" },
+            { id: "a4-p-6", name: "DYN 세이프티 ≥ 70m" },
+            { id: "a4-p-7", name: "DYN 훈련 교육" },
+            { id: "a4-p-8", name: "DYN 구조" }
           ]
         },
         {
-          key: "depth", name: "딥풀",
+          key: "depth", name: "개방수역",
           items: [
-            { id: "a4-d-1", name: "CWT 32m 이상" },
-            { id: "a4-d-2", name: "FIM (프리 이머전)" },
-            { id: "a4-d-3", name: "FRC 다이빙" },
-            { id: "a4-d-4", name: "프리폴 · 마우스필 이퀄라이징" },
-            { id: "a4-d-5", name: "20m BO 구조" },
-            { id: "a4-d-6", name: "안전 다이버 역할" }
+            { id: "a4-d-1", name: "유도줄 설치 / 매듭법" },
+            { id: "a4-d-2", name: "FRC" },
+            { id: "a4-d-3", name: "마우스필" },
+            { id: "a4-d-4", name: "FRC + 마우스필" },
+            { id: "a4-d-5", name: "수심 20m 핀 한쪽 분실" },
+            { id: "a4-d-6", name: "수심 20m 마스크 분실" },
+            { id: "a4-d-7", name: "VW (선택 사항)" },
+            { id: "a4-d-8", name: "CWT ≥ 32~38m (__m)" },
+            { id: "a4-d-9", name: "수심 20m 구조" },
+            { id: "a4-d-10", name: "수심 15m (핀 한쪽 착용) 구조" },
+            { id: "a4-d-11", name: "해안 / 배로 50m 이상 끌기" }
           ]
         }
       ]
