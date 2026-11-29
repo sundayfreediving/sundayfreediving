@@ -3361,14 +3361,10 @@
     }
     var prevChipScroll = eduReadChipScroll();
     body.innerHTML = html;
-    // 칩 줄의 스크롤은 그대로 두고, 기억해 둔 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
-    var okRestore = eduRestoreChipScroll(prevChipScroll);
-    if (okRestore && !edu.chipScroll) eduRevealActiveChip();
+    // 칩 줄 스크롤은 다시 그려도 그 자리에 그대로 두고, 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
+    eduRestoreChipScroll(prevChipScroll);
     requestAnimationFrame(function () {
-      var applied = eduRestoreChipScroll(prevChipScroll);
-      if (applied && !edu.chipScroll) eduRevealActiveChip();
-      var w = eduChipWrap();
-      body.dataset.chipdbg = [prevChipScroll, okRestore, applied, edu.chipScroll, w ? Math.round(w.scrollLeft) : -1, w ? w.clientWidth : -1].join("/");
+      if (eduRestoreChipScroll(prevChipScroll) && !edu.chipScroll) eduRevealActiveChip();
     });
   }
 
