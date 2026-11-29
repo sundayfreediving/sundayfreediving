@@ -2861,6 +2861,7 @@
     AIDA2: {
       label: "AIDA2 프리다이버",
       summary: "이론 1일 + 수영장 3일 (잠실 1일 · 딥스테이션 2일)",
+      poolSessions: 3,
       quota: [
         { pool: "이론", count: 1 },
         { pool: "잠실", count: 1 },
@@ -2912,6 +2913,7 @@
     AIDA3: {
       label: "AIDA3 어드밴스드 프리다이버",
       summary: "이론 1일 + 수영장 3일 (잠실 1일 · 딥스테이션 2일)",
+      poolSessions: 3,
       quota: [
         { pool: "이론", count: 1 },
         { pool: "잠실", count: 1 },
@@ -2965,6 +2967,7 @@
     AIDA4: {
       label: "AIDA4 마스터 프리다이버",
       summary: "이론 1일 + 수영장 4일 (딥스테이션 4일)",
+      poolSessions: 4,
       quota: [
         { pool: "이론", count: 1 },
         { pool: "딥스테이션", count: 4 }
@@ -3027,6 +3030,7 @@
     addOpen: false,
     form: { pool: "", date: "", slot: "", rentalItems: {}, rentalNote: "", carpool: false },
     busy: false,
+    poolBusy: false,
     pollTimer: null,
     saveTimer: null,
     saveState: ""
@@ -3037,6 +3041,85 @@
   function eduLevelLabel(level) {
     var p = EDU_PLANS[level];
     return p ? p.label : (level || "AIDA2");
+  }
+
+  // ---------- 수영장 수업 회차 (v1.5.8) ----------
+  // checklist JSONB 안의 전용 키에 완료한 회차 번호를 배열로 둔다.
+  // 성취표 항목 id와 겹치지 않아 완료율 계산에는 섞이지 않는다.
+  var EDU_POOL_KEY = "_pool_sessions";
+
+  function eduPoolTotal(level) {
+    var p = EDU_PLANS[level];
+    var n = p && p.poolSessions ? Number(p.poolSessions) : 3;
+    return n >= 1 ? Math.floor(n) : 3;
+  }
+
+  function eduPoolSessions(entity) {
+    var raw = entity && entity.checklist ? entity.checklist[EDU_POOL_KEY] : null;
+    var list = [];
+    if (Object.prototype.toString.call(raw) === "[object Array]") {
+      raw.forEach(function (v) {
+        var n = parseInt(v, 10);
+        if (!isNaN(n) && n >= 1 && list.indexOf(n) < 0) list.push(n);
+      });
+    }
+    list.sort(function (a, b) { return a - b; });
+    return list;
+  }
+
+  function eduPoolList(entity) {
+    var total = eduPoolTotal(entity && entity.level);
+    return eduPoolSessions(entity).filter(function (n) { return n <= total; });
+  }
+
+  function eduPoolInnerHtml(entity, editable) {
+    var total = eduPoolTotal(entity && entity.level);
+    var list = eduPoolList(entity);
+    var done = list.length;
+    var chips = [];
+    for (var n = 1; n <= total; n += 1) {
+      var on = list.indexOf(n) >= 0;
+      var tick = on ? '<svg><use href="#i-check"/></svg>' : '';
+      if (editable) {
+        chips.push('<button type="button" class="edu-pool-chip' + (on ? ' is-on' : '') + '"'
+          + ' data-edu-act="pool-toggle" data-n="' + n + '"'
+          + ' aria-pressed="' + (on ? 'true' : 'false') + '"'
+          + ' aria-label="' + n + '회차 수업 완료 ' + (on ? '해제' : '체크') + '">'
+          + tick + n + '회차</button>');
+      } else {
+        chips.push('<span class="edu-pool-chip' + (on ? ' is-on' : '') + '">'
+          + tick + n + '회차</span>');
+      }
+    }
+    return '<div class="edu-pool-head">'
+      + '<span class="edu-pool-title">수영장 수업</span>'
+      + '<span class="edu-pool-count' + (done >= total ? ' is-done' : '') + '">' + done + '/' + total + '회 완료</span>'
+      + '</div>'
+      + '<div class="edu-pool-chips">' + chips.join("") + '</div>'
+      + (editable ? '<p class="edu-pool-hint">회차를 누르면 바로 저장됩니다.</p>' : '');
+  }
+
+  function eduPoolBarHtml(entity, editable) {
+    return '<div class="edu-pool-bar' + (editable ? '' : ' is-readonly') + '" id="eduPoolBar">'
+      + eduPoolInnerHtml(entity, editable)
+      + '</div>';
+  }
+
+  function eduPaintPoolBar(entity, editable) {
+    var el = $("#eduPoolBar");
+    if (!el) return;
+    el.innerHTML = eduPoolInnerHtml(entity, editable);
+  }
+
+  // 교육생 칩의 "AIDA2 · 수영장 1/3" 표시도 바로 맞춘다.
+  function eduPaintStudentChip(s) {
+    if (!s) return;
+    var chips = $$('button[data-edu-act="pick-student"]');
+    chips.forEach(function (btn) {
+      if (btn.getAttribute("data-id") !== s.id) return;
+      var em = btn.querySelector("em");
+      if (em) em.textContent = (s.level || "AIDA2") + " · 수영장 " + eduPoolList(s).length + "/" + eduPoolTotal(s.level);
+    });
   }
 
   function eduFmtDateTime(iso) {
@@ -3354,7 +3437,7 @@
       var on = s.id === edu.studentId;
       return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '">'
         + '<span class="edu-chip-name">' + esc(s.student_name || s.email) + '</span>'
-        + '<em>' + esc(s.level || "AIDA2") + '</em>'
+        + '<em>' + esc(s.level || "AIDA2") + ' · 수영장 ' + eduPoolList(s).length + '/' + eduPoolTotal(s.level) + '</em>'
         + '</button>';
     }).join("");
 
@@ -3440,6 +3523,7 @@
       + '<input class="field" id="eduTheoryAt" type="date" value="' + esc(eduLocalInput(s.theory_at)) + '">'
       + '</label>'
       + '</div>'
+      + eduPoolBarHtml(s, true)
       + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span id="eduProgressText">' + pct + '% · ' + done + '/' + total + '</span></div>'
       + '<div id="eduChecklist">' + groups + '</div>'
       + '<div class="edu-notes-compact">'
@@ -3551,6 +3635,7 @@
       + theory
       + '</div>'
       + '<div class="edu-quota-grid">' + quota + '</div>'
+      + eduPoolBarHtml(course, false)
       + '</div>';
   }
 
@@ -4026,6 +4111,9 @@
     $$('#eduChecklist input[type="checkbox"]').forEach(function (cb) {
       if (cb.checked) checklist[cb.getAttribute("data-edu-check")] = true;
     });
+    // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
+    var sessions = eduPoolSessions(eduSelectedStudent());
+    if (sessions.length) checklist[EDU_POOL_KEY] = sessions;
     var theory = $("#eduTheoryDone");
     var theoryAt = $("#eduTheoryAt");
     var iso = null;
@@ -4085,13 +4173,71 @@
       s.checklist = state.checklist;
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
-      edu.saveState = "저장됨 · " + eduFmtDateTime(new Date().toISOString()).slice(11);
+      edu.saveState = "저장됨 · " + eduNowClock();
       var stateEl = $("#eduSaveState");
       if (stateEl) stateEl.textContent = edu.saveState;
     } catch (err) {
       var stateEl2 = $("#eduSaveState");
       if (stateEl2) stateEl2.textContent = "저장 실패 · " + eduErrorText(err);
       toast("성취표를 저장하지 못했어요: " + eduErrorText(err));
+    }
+  }
+
+  function eduNowClock() {
+    var d = new Date();
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  // 강사 — 수영장 수업 회차 원탭 토글 (누르면 바로 저장)
+  async function eduTogglePoolSession(n) {
+    var s = eduSelectedStudent();
+    if (!s) return;
+    var total = eduPoolTotal(s.level || "AIDA2");
+    if (!(n >= 1 && n <= total)) return;
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    if (edu.poolBusy) return;
+
+    var before = eduPoolSessions(s);
+    var next = before.slice();
+    var idx = next.indexOf(n);
+    if (idx >= 0) next.splice(idx, 1);
+    else next.push(n);
+    next.sort(function (a, b) { return a - b; });
+
+    if (!s.checklist) s.checklist = {};
+    s.checklist[EDU_POOL_KEY] = next;
+    edu.poolBusy = true;
+    var bar = $("#eduPoolBar");
+    if (bar) bar.classList.add("is-busy");
+    eduPaintPoolBar(s, true);
+    eduPaintStudentChip(s);
+
+    var state = eduGatherProgress();
+    if (bar) bar.classList.add("is-busy");
+    try {
+      var res = await sb.rpc("admin_save_student_progress", {
+        p_id: s.id,
+        p_theory_done: state.theoryDone,
+        p_theory_at: state.theoryAt,
+        p_checklist: state.checklist
+      });
+      if (res.error) throw res.error;
+      s.checklist = state.checklist;
+      s.theory_done = state.theoryDone;
+      s.theory_at = state.theoryAt;
+      edu.saveState = "저장됨 · " + eduNowClock();
+      var stateEl = $("#eduSaveState");
+      if (stateEl) stateEl.textContent = edu.saveState;
+      toast(idx >= 0 ? n + "회차 체크를 풀었어요." : n + "회차 수업 완료로 표시했어요.");
+    } catch (err) {
+      s.checklist[EDU_POOL_KEY] = before;
+      eduPaintPoolBar(s, true);
+      eduPaintStudentChip(s);
+      toast("회차 표시를 저장하지 못했어요: " + eduErrorText(err));
+    } finally {
+      edu.poolBusy = false;
+      var bar2 = $("#eduPoolBar");
+      if (bar2) bar2.classList.remove("is-busy");
     }
   }
 
@@ -4204,6 +4350,10 @@
     }
     if (act === "add-student") { eduAddStudent(); return; }
     if (act === "save-progress") { eduSaveProgress(); return; }
+    if (act === "pool-toggle") {
+      eduTogglePoolSession(parseInt(el.getAttribute("data-n"), 10));
+      return;
+    }
     if (act === "noti-confirm" || act === "noti-reject" || act === "noti-read" || act === "noti-delete") {
       eduNotiAction(act, el.getAttribute("data-id"));
       return;

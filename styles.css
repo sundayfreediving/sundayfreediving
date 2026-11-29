@@ -4510,6 +4510,56 @@ svg {
   color: var(--ink-3);
 }
 .edu-theory-date .field { width: auto; min-width: 132px; margin: 0; padding: 5px 8px; font-size: 13px; }
+
+/* 수영장 수업 회차 (v1.5.8) */
+.edu-pool-bar {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.edu-pool-bar.is-busy { opacity: 0.6; }
+.edu-pool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.edu-pool-title { font-size: 12px; font-weight: 750; color: var(--ink); }
+.edu-pool-count { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+.edu-pool-count.is-done { color: #1b7a4b; }
+@media (prefers-color-scheme: dark) {
+  .edu-pool-count.is-done { color: #7fe0ac; }
+}
+.edu-pool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.edu-pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.edu-pool-chip svg { width: 11px; height: 11px; }
+.edu-pool-chip.is-on {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+.edu-pool-bar.is-readonly .edu-pool-chip { cursor: default; }
+.edu-pool-hint { margin: 6px 0 0; font-size: 10.5px; color: var(--ink-3); }
 .edu-level-select { width: auto; min-width: 96px; margin: 0; padding: 6px 10px; font-size: 13px; }
 .edu-notes-compact { margin-top: 8px; }
 .edu-notes-compact .field { margin: 0; padding: 8px 10px; font-size: 13.5px; }
