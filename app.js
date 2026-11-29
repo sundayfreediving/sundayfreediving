@@ -3836,7 +3836,7 @@
       + '<ul class="edu-sheet-rows">'
       + '<li><span>수업</span><strong>' + esc(pool) + ' · ' + esc(longDate(dateKeyValue)) + ' ' + esc(slot) + '</strong></li>'
       + '<li><span>과정</span><strong>' + esc(edu.course ? edu.course.level : "") + '</strong></li>'
-      + feeRows.join("")
+      + feeRows
       + '</ul>'
       + depositBox
       + '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
