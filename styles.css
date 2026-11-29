@@ -4685,3 +4685,28 @@ svg {
   margin-left: 3px;
 }
 .acc-edu-row select { width: 100%; }
+
+/* v1.5.1 — 입도금 안내 · 장비대여 · 카풀 */
+.edu-opt-block { margin-top: 10px; }
+.edu-rental-note-row { margin: 2px 0 4px; }
+.edu-rental-note-row[hidden] { display: none !important; }
+.edu-rental-note-row textarea { width: 100%; }
+.edu-deposit-note { color: var(--ink-2); }
+.edu-deposit-box {
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border-radius: 13px;
+  background: var(--teal-soft);
+  border: 1px solid rgba(246, 184, 29, 0.3);
+}
+.edu-deposit-box strong { display: block; font-size: 13px; font-weight: 750; }
+.edu-deposit-box p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
+.edu-deposit-box b { color: var(--ink); }
+.edu-chip.is-rent { color: #6b4bb5; background: rgba(124, 88, 200, 0.14); }
+.edu-chip.is-carpool { color: #1f6f8b; background: rgba(78, 168, 222, 0.16); }
+@media (prefers-color-scheme: dark) {
+  .edu-chip.is-rent { color: #c3a8ff; }
+  .edu-chip.is-carpool { color: #8fd2ef; }
+}
+.edu-req-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+.edu-rental-memo { line-height: 1.35; }

@@ -2818,7 +2818,7 @@
         { key: "14:00", label: "2부 14:00", weekend: true },
         { key: "18:00", label: "3부 18:00", weekend: false }
       ],
-      fee: { weekday: 16000, weekend: 20000 }
+      fee: { weekday: 18000, weekend: 22000 }
     },
     "딥스테이션": {
       name: "딥스테이션",
@@ -2988,7 +2988,7 @@
     notifications: [],
     closures: [],
     addOpen: false,
-    form: { pool: "", date: "", slot: "" },
+    form: { pool: "", date: "", slot: "", rental: false, rentalNote: "", carpool: false },
     busy: false,
     pollTimer: null,
     saveTimer: null,
@@ -3257,6 +3257,13 @@
     return (edu.requests || []).filter(function (r) { return r.id === id; })[0] || null;
   }
 
+  function eduExtraBadges(req) {
+    var out = "";
+    if (req && req.rental_needed) out += '<span class="edu-chip is-rent">장비대여</span>';
+    if (req && req.carpool_needed) out += '<span class="edu-chip is-carpool">카풀</span>';
+    return out;
+  }
+
   function eduStatusChip(status) {
     if (status === "confirmed") return '<span class="edu-chip is-ok">확정됨</span>';
     if (status === "rejected") return '<span class="edu-chip is-no">반려됨</span>';
@@ -3280,6 +3287,7 @@
         + '<div class="edu-noti-top">'
         + '<span class="edu-noti-dot" aria-hidden="true"></span>'
         + '<strong>' + esc(n.title) + '</strong>'
+        + (req ? eduExtraBadges(req) : '')
         + (status ? eduStatusChip(status) : '')
         + '</div>'
         + '<p class="edu-noti-body">' + esc(n.body) + '</p>'
@@ -3577,10 +3585,37 @@
       + '</div>'
       + '<div class="edu-slots" id="eduSlots">' + eduSlotsHtml(pool, edu.form.date) + '</div>'
       + '<p class="edu-fee-line" id="eduFeeLine">입장료 · ' + esc(fee.text) + '</p>'
+      + eduOptionsHtml(pool)
       + '<p class="edu-note">입장료는 수업 3일 전부터 환불이 불가합니다. 잠실 3부(18:00)는 주말·공휴일에 운영하지 않아요.</p>'
       + '<button type="button" class="btn-primary edu-apply-btn" data-edu-act="apply" id="eduApplyBtn"' + (edu.form.slot ? '' : ' disabled') + '>'
       + (edu.form.slot ? esc(edu.form.slot) + ' 신청하기' : '회차를 골라 주세요') + '</button>'
       + '</div>';
+  }
+
+  // 장비대여 · 카풀 신청란 (신청 폼)
+  function eduOptionsHtml(pool) {
+    var notes = [];
+    if (POOL_INFO[pool] && POOL_INFO[pool].fee) {
+      notes.push('입장료는 신청 확정 후 강사가 알려 드리는 계좌로 입금해 주세요. 입금할 때 이름과 수업 날짜를 함께 적어 주세요.');
+    }
+    return '<div class="edu-opt-block">'
+      + '<label class="edu-item edu-theory-row">'
+      + '<input type="checkbox" data-edu-rental' + (edu.form.rental ? ' checked' : '') + '>'
+      + '<span class="edu-item-name">장비대여 신청<em>필요한 장비가 있으면 신청해 주세요</em></span>'
+      + '</label>'
+      + '<div class="edu-rental-note-row" id="eduRentalNoteRow"' + (edu.form.rental ? '' : ' hidden') + '>'
+      + '<textarea class="field" id="eduRentalNote" rows="2" maxlength="200" placeholder="대여할 장비와 사이즈 (예: 5mm 슈트 M, 웨이트 4kg, 바이핀 41)">' + esc(edu.form.rentalNote || '') + '</textarea>'
+      + '</div>'
+      + '<p class="edu-note">장비 대여 품목·사이즈를 적어 주시면 강사가 확인 후 대여 비용을 안내드려요.</p>'
+      + '</div>'
+      + '<div class="edu-opt-block">'
+      + '<label class="edu-item edu-theory-row">'
+      + '<input type="checkbox" data-edu-carpool' + (edu.form.carpool ? ' checked' : '') + '>'
+      + '<span class="edu-item-name">카풀 신청<em>왕복 10,000원</em></span>'
+      + '</label>'
+      + '<p class="edu-note">탑승 위치와 시간은 운전자 안내(단톡)로 알려드려요. 요금은 왕복 10,000원입니다.</p>'
+      + '</div>'
+      + (notes.length ? '<p class="edu-note edu-deposit-note">' + esc(notes.join(' ')) + '</p>' : '');
   }
 
   function eduSlotsHtml(pool, dateKeyValue) {
@@ -3606,6 +3641,9 @@
         + '<div class="edu-req-what">'
         + '<strong>' + esc(r.pool) + ' · ' + esc(shortDate(r.req_date)) + ' ' + esc(r.req_slot) + '</strong>'
         + '<span class="edu-mini">' + esc(r.level) + (r.fee_text ? ' · ' + esc(r.fee_text) : '') + '</span>'
+        + '<span class="edu-req-badges">' + eduExtraBadges(r)
+        + (r.rental_needed && r.rental_note ? '<span class="edu-mini edu-rental-memo">' + esc(r.rental_note) + '</span>' : '')
+        + '</span>'
         + '</div>'
         + eduStatusChip(r.status)
         + '</li>';
@@ -3668,14 +3706,40 @@
         + '<li class="edu-fee-rule"><span>주말·공휴일</span><strong>' + eduMoney(info.fee.weekend) + '</strong></li>'
       : '<li><span>입장료</span><strong>이론 교육 · 별도 없음</strong></li>';
 
+    var depositBox = info.fee
+      ? '<div class="edu-deposit-box"><strong>입장료 입금 안내</strong>'
+        + '<p>' + esc(fee.text) + '을(를) 신청 확정 후 강사가 알려 드리는 계좌로 입금해 주세요. '
+        + '입금할 때 <b>이름과 수업 날짜</b>를 함께 적어 주세요.</p></div>'
+      : '';
+
+    var optionsBox = '<div class="edu-opt-block">'
+      + '<label class="edu-item edu-theory-row">'
+      + '<input type="checkbox" id="eduSheetRental"' + (edu.form.rental ? ' checked' : '') + '>'
+      + '<span class="edu-item-name">장비대여 신청<em>필요한 장비가 있으면 신청해 주세요</em></span>'
+      + '</label>'
+      + '<div class="edu-rental-note-row" id="eduSheetRentalRow"' + (edu.form.rental ? '' : ' hidden') + '>'
+      + '<textarea class="field" id="eduSheetRentalNote" rows="2" maxlength="200" placeholder="대여할 장비와 사이즈 (예: 5mm 슈트 M, 웨이트 4kg, 바이핀 41)">' + esc(edu.form.rentalNote || '') + '</textarea>'
+      + '</div>'
+      + '<p class="edu-note">대여 품목·사이즈를 적어 주세요. 대여 비용은 강사가 확인 후 안내드려요.</p>'
+      + '</div>'
+      + '<div class="edu-opt-block">'
+      + '<label class="edu-item edu-theory-row">'
+      + '<input type="checkbox" id="eduSheetCarpool"' + (edu.form.carpool ? ' checked' : '') + '>'
+      + '<span class="edu-item-name">카풀 신청<em>왕복 10,000원</em></span>'
+      + '</label>'
+      + '<p class="edu-note">탑승 위치는 운전자 안내(단톡)로 알려드려요. 요금은 왕복 10,000원입니다.</p>'
+      + '</div>';
+
     var html = '<div class="edu-sheet">'
       + '<ul class="edu-sheet-rows">'
       + '<li><span>수업</span><strong>' + esc(pool) + ' · ' + esc(longDate(dateKeyValue)) + ' ' + esc(slot) + '</strong></li>'
       + '<li><span>과정</span><strong>' + esc(edu.course ? edu.course.level : "") + '</strong></li>'
       + feeRows.join("")
       + '</ul>'
+      + depositBox
       + '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
       + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>'
+      + optionsBox
       + '<label class="edu-agree"><input type="checkbox" id="eduAgreeRefund" checked>'
       + '<span>위 내용을 확인했고 신청에 동의합니다.</span></label>'
       + '<p class="acc-err" id="eduApplyErr" hidden></p>'
@@ -3691,6 +3755,21 @@
     var cancelBtn = $("#eduApplyCancel");
     if (cancelBtn) cancelBtn.addEventListener("click", closeSheet);
 
+    var sheetRental = $("#eduSheetRental");
+    if (sheetRental) {
+      sheetRental.addEventListener("change", function () {
+        edu.form.rental = sheetRental.checked;
+        var row = $("#eduSheetRentalRow");
+        if (row) row.hidden = !sheetRental.checked;
+      });
+    }
+    var sheetCarpool = $("#eduSheetCarpool");
+    if (sheetCarpool) {
+      sheetCarpool.addEventListener("change", function () {
+        edu.form.carpool = sheetCarpool.checked;
+      });
+    }
+
     var okBtn = $("#eduApplyConfirm");
     if (okBtn) {
       okBtn.addEventListener("click", async function () {
@@ -3701,15 +3780,27 @@
         okBtn.disabled = true;
         okBtn.textContent = "접수 중…";
         try {
+          var rentalOn = sheetRental ? sheetRental.checked : !!edu.form.rental;
+          var rentalNoteEl = $("#eduSheetRentalNote");
+          var rentalNote = rentalOn
+            ? ((rentalNoteEl ? rentalNoteEl.value : edu.form.rentalNote) || "").trim()
+            : "";
+          var carpoolOn = sheetCarpool ? sheetCarpool.checked : !!edu.form.carpool;
           var res = await sb.rpc("submit_course_request", {
             p_pool: pool,
             p_date: dateKeyValue,
             p_slot: slot,
-            p_fee_text: info.fee ? fee.text : "이론 교육 (입장료 없음)"
+            p_fee_text: info.fee ? fee.text : "이론 교육 (입장료 없음)",
+            p_rental_needed: rentalOn,
+            p_rental_note: rentalNote,
+            p_carpool_needed: carpoolOn
           });
           if (res.error) throw res.error;
           closeSheet();
           edu.form.slot = "";
+          edu.form.rental = false;
+          edu.form.carpool = false;
+          edu.form.rentalNote = "";
           await eduLoad(true);
           toast("수업 신청을 접수했어요. 강사 확인 뒤 확정됩니다.");
         } catch (err) {
@@ -4002,6 +4093,20 @@
       edu.form.date = t.value;
       edu.form.slot = "";
       eduRefreshSlotsOnly();
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-edu-rental")) {
+      edu.form.rental = !!t.checked;
+      var noteRow = $("#eduRentalNoteRow");
+      if (noteRow) noteRow.hidden = !t.checked;
+      return;
+    }
+    if (t.id === "eduRentalNote") {
+      edu.form.rentalNote = t.value;
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-edu-carpool")) {
+      edu.form.carpool = !!t.checked;
       return;
     }
     if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
