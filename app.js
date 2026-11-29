@@ -3694,7 +3694,7 @@
       + '</label>'
       + '</div>'
       + '<div class="edu-total-box" id="eduTotalBox">' + eduTotalsHtml(pool, edu.form.date) + '</div>'
-      + '<p class="edu-note">입장료와 대여비는 신청 확정 후 강사가 알려 드리는 계좌로 입금해 주세요. 입금할 때 이름과 수업 날짜를 함께 적어 주세요.</p>';
+      + '<p class="edu-note">입장료·대여비·카풀비는 <b>토스뱅크 1000-1505-7159 (선데이프리다이빙)</b>로 입금해 주세요. 입금 시 <b>이름·수업 날짜</b>를 함께 적어 주세요.</p>';
   }
 
   function eduSlotsHtml(pool, dateKeyValue) {
@@ -3804,7 +3804,7 @@
 
     var depositBox = info.fee
       ? '<div class="edu-deposit-box"><strong>입장료 입금 안내</strong>'
-        + '<p>' + esc(fee.text) + '을(를) 신청 확정 후 강사가 알려 드리는 계좌로 입금해 주세요. '
+        + '<p>' + esc(fee.text) + '을(를) <b>토스뱅크 1000-1505-7159</b>로 입금해 주세요. '
         + '입금할 때 <b>이름과 수업 날짜</b>를 함께 적어 주세요.</p></div>'
       : '';
 
