@@ -3025,6 +3025,7 @@
     students: [],
     // 마지막으로 고른 교육생 — 앱을 다시 열어도 그 사람으로 열린다 (v1.5.9)
     studentId: (function () { var v = lsGet("sfd.eduStudent", ""); return typeof v === "string" ? v : ""; })(),
+    revealPending: true,
     chipScroll: 0,
     requests: [],
     notifications: [],
@@ -3362,6 +3363,11 @@
     var prevChipScroll = eduReadChipScroll();
     body.innerHTML = html;
     eduRestoreChipScroll(prevChipScroll);
+    // 앱을 새로 열었을 때는 기억해 둔 교육생 칩이 보이게 한 번만 맞춰 준다.
+    if (edu.revealPending) {
+      eduRevealActiveChip();
+      edu.revealPending = false;
+    }
   }
 
   function eduLoginGateHtml() {
