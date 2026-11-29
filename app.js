@@ -3043,16 +3043,15 @@
     if (!iso) return "";
     var d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
-      " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
 
   function eduLocalInput(iso) {
     if (!iso) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso);
     var d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
-      "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
 
   function eduMoney(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
@@ -3335,15 +3334,14 @@
 
     return '<div class="card edu-card" id="eduNotiCard">'
       + '<div class="card-head edu-card-head">'
-      + '<h2><svg class="edu-head-icon"><use href="#i-bell"/></svg>강사 알림함'
+      + '<h2><svg class="edu-head-icon"><use href="#i-bell"/></svg>알림함'
       + (unread ? '<span class="edu-badge">' + unread + '</span>' : '')
       + '</h2>'
       + '<button type="button" class="link-btn" data-edu-act="reload">새로고침</button>'
       + '</div>'
-      + '<p class="edu-card-sub">수업 신청이 들어오면 여기에 쌓여요. <b>확인</b>해도 <b>삭제</b>하기 전까지 계속 남습니다.</p>'
       + (items
         ? '<ul class="edu-noti-list">' + items + '</ul>'
-        : '<p class="edu-empty">아직 신청 알림이 없어요.</p>')
+        : '<p class="edu-empty">신청 알림이 없어요.</p>')
       + '</div>';
   }
 
@@ -3407,7 +3405,7 @@
     });
     var pct = total ? Math.round((done / total) * 100) : 0;
 
-    var groups = plan.groups.map(function (g) {
+    var groups = plan.groups.map(function (g, idx) {
       var gdone = g.items.filter(function (it) { return !!checklist[it.id]; }).length;
       var rows = g.items.map(function (it) {
         return '<label class="edu-item">'
@@ -3416,10 +3414,10 @@
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
           + '</label>';
       }).join("");
-      return '<div class="edu-group">'
-        + '<div class="edu-group-head"><span>' + esc(g.name) + '</span>'
-        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></div>'
-        + rows + '</div>';
+      return '<details class="edu-group"' + (idx === 0 ? ' open' : '') + '>'
+        + '<summary class="edu-group-head"><span>' + esc(g.name) + '</span>'
+        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></summary>'
+        + '<div class="edu-group-body">' + rows + '</div></details>';
     }).join("");
 
     return '<div class="edu-editor" data-student-id="' + esc(s.id) + '">'
@@ -3428,28 +3426,24 @@
       + '<strong>' + esc(s.student_name || "이름 없음") + '</strong>'
       + '<span>' + esc(s.email) + '</span>'
       + '</div>'
-      + '<label class="edu-level-field"><span>과정</span>'
-      + '<select data-edu-level>'
+      + '<select class="select-field edu-level-select" data-edu-level aria-label="과정">'
       + EDU_LEVELS.map(function (l) {
         return '<option value="' + l + '"' + (l === level ? ' selected' : '') + '>' + l + '</option>';
       }).join("")
-      + '</select></label>'
+      + '</select>'
       + '</div>'
-      + '<p class="edu-plan-line">' + esc(plan.summary) + '</p>'
-      + '<label class="edu-item edu-theory-row">'
+      + '<div class="edu-theory-bar">'
+      + '<label class="edu-item edu-theory-check">'
       + '<input type="checkbox" id="eduTheoryDone" data-edu-theory' + (s.theory_done ? ' checked' : '') + '>'
-      + '<span class="edu-item-name">이론 교육 완료'
-      + (s.theory_done && s.theory_at ? '<em>' + esc(eduFmtDateTime(s.theory_at)) + '</em>' : '')
-      + '</span></label>'
-      + '<div class="edu-datetime-row">'
-      + '<input class="field" id="eduTheoryAt" type="datetime-local" value="' + esc(eduLocalInput(s.theory_at)) + '">'
-      + '<span class="edu-mini">교육생 화면에 바로 표시됩니다</span>'
+      + '<span class="edu-item-name">이론교육</span></label>'
+      + '<label class="edu-theory-date"><span>시작일</span>'
+      + '<input class="field" id="eduTheoryAt" type="date" value="' + esc(eduLocalInput(s.theory_at)) + '">'
+      + '</label>'
       + '</div>'
       + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span id="eduProgressText">' + pct + '% · ' + done + '/' + total + '</span></div>'
       + '<div id="eduChecklist">' + groups + '</div>'
-      + '<div class="edu-form-row edu-notes-row">'
-      + '<label class="edu-field-label" for="eduNotes">메모</label>'
-      + '<textarea class="field" id="eduNotes" rows="2" maxlength="500" placeholder="강사 메모 (교육생에게 보이지 않아요)">' + esc(s.notes || "") + '</textarea>'
+      + '<div class="edu-notes-compact">'
+      + '<input class="field" id="eduNotes" type="text" maxlength="200" placeholder="강사 메모 (비공개)" value="' + esc(s.notes || "") + '">'
       + '</div>'
       + '<div class="edu-save-row">'
       + '<span class="edu-mini" id="eduSaveState">' + esc(edu.saveState || "") + '</span>'
@@ -3541,8 +3535,10 @@
     }).join("");
 
     var theory = course.theory_done
-      ? '<span class="edu-chip is-ok">이론 완료' + (course.theory_at ? ' · ' + esc(eduFmtDateTime(course.theory_at)) : '') + '</span>'
-      : '<span class="edu-chip is-wait">이론 전</span>';
+      ? '<span class="edu-chip is-ok">이론 완료' + (course.theory_at ? ' · ' + esc(shortDate(eduLocalInput(course.theory_at))) : '') + '</span>'
+      : (course.theory_at
+        ? '<span class="edu-chip is-wait">이론 · ' + esc(shortDate(eduLocalInput(course.theory_at))) + '</span>'
+        : '<span class="edu-chip is-wait">이론 전</span>');
 
     return '<div class="card edu-card">'
       + '<div class="card-head edu-card-head">'
@@ -3568,7 +3564,7 @@
     });
     var pct = total ? Math.round((done / total) * 100) : 0;
 
-    var groups = plan.groups.map(function (g) {
+    var groups = plan.groups.map(function (g, idx) {
       var gdone = g.items.filter(function (it) { return !!checklist[it.id]; }).length;
       var rows = g.items.map(function (it) {
         return '<div class="edu-item is-readonly' + (checklist[it.id] ? ' is-checked' : '') + '">'
@@ -3577,16 +3573,16 @@
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
           + '</div>';
       }).join("");
-      return '<div class="edu-group">'
-        + '<div class="edu-group-head"><span>' + esc(g.name) + '</span>'
-        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></div>'
-        + rows + '</div>';
+      return '<details class="edu-group"' + (idx === 0 ? ' open' : '') + '>'
+        + '<summary class="edu-group-head"><span>' + esc(g.name) + '</span>'
+        + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></summary>'
+        + '<div class="edu-group-body">' + rows + '</div></details>';
     }).join("");
 
     return '<div class="card edu-card">'
       + '<div class="card-head edu-card-head"><h2>과정성취표</h2>'
-      + '<span class="edu-mini">강사 체크가 바로 반영</span></div>'
-      + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span>' + pct + '% · ' + done + '/' + total + '</span></div>'
+      + '<span class="edu-mini">' + pct + '% · ' + done + '/' + total + '</span></div>'
+      + '<div class="edu-progress"><i style="width:' + pct + '%"></i></div>'
       + groups
       + '</div>';
   }
@@ -3609,23 +3605,33 @@
         + esc(p === "딥스테이션" ? "딥스" : p) + '<em class="edu-seg-left">' + eduRemaining(level, p) + '</em></button>';
     }).join("");
 
+    var isTheory = pool === "이론";
     var fee = eduFeeInfo(pool, edu.form.date);
 
+    var bodyHtml = isTheory
+      ? '<div class="edu-theory-req">'
+        + '<div class="edu-form-row">'
+        + '<label class="edu-field-label" for="eduTheoryReqDate">시작일</label>'
+        + '<input class="field" id="eduTheoryReqDate" type="date" min="' + esc(todayKey()) + '" value="' + esc(edu.form.theoryDate || "") + '">'
+        + '<span class="edu-mini">비워도 신청 가능</span>'
+        + '</div>'
+        + '</div>'
+        + '<button type="button" class="btn-primary edu-apply-btn" data-edu-act="apply" id="eduApplyBtn">이론교육 신청하기</button>'
+      : '<div class="edu-form-row">'
+        + '<label class="edu-field-label" for="eduReqDate">날짜</label>'
+        + '<input class="field" id="eduReqDate" type="date" min="' + esc(todayKey()) + '" value="' + esc(edu.form.date) + '">'
+        + '<span class="edu-date-day" id="eduDateDay">' + esc(eduDayName(edu.form.date)) + '요일' + (EDU_HOLIDAYS[edu.form.date] ? ' · ' + esc(EDU_HOLIDAYS[edu.form.date]) : '') + '</span>'
+        + '</div>'
+        + '<div class="edu-slots" id="eduSlots">' + eduSlotsHtml(pool, edu.form.date) + '</div>'
+        + '<p class="edu-fee-line" id="eduFeeLine">입장료 · ' + esc(fee.text) + '</p>'
+        + eduOptionsHtml(pool)
+        + '<button type="button" class="btn-primary edu-apply-btn" data-edu-act="apply" id="eduApplyBtn"' + (edu.form.slot ? '' : ' disabled') + '>'
+        + (edu.form.slot ? esc(edu.form.slot) + ' 신청하기' : '회차를 골라 주세요') + '</button>';
+
     return '<div class="card edu-card" id="eduRequestCard">'
-      + '<div class="card-head edu-card-head"><h2>수업 신청</h2>'
-      + '<span class="edu-mini">' + esc(plan.summary) + '</span></div>'
+      + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
       + '<div class="segmented edu-pool-seg" role="tablist" aria-label="수영장 선택">' + seg + '</div>'
-      + '<div class="edu-form-row">'
-      + '<label class="edu-field-label" for="eduReqDate">날짜</label>'
-      + '<input class="field" id="eduReqDate" type="date" min="' + esc(todayKey()) + '" value="' + esc(edu.form.date) + '">'
-      + '<span class="edu-date-day" id="eduDateDay">' + esc(eduDayName(edu.form.date)) + '요일' + (EDU_HOLIDAYS[edu.form.date] ? ' · ' + esc(EDU_HOLIDAYS[edu.form.date]) : '') + '</span>'
-      + '</div>'
-      + '<div class="edu-slots" id="eduSlots">' + eduSlotsHtml(pool, edu.form.date) + '</div>'
-      + '<p class="edu-fee-line" id="eduFeeLine">입장료 · ' + esc(fee.text) + '</p>'
-      + eduOptionsHtml(pool)
-      + '<p class="edu-note">입장료는 수업 3일 전부터 환불이 불가합니다. 잠실 3부(18:00)는 주말·공휴일에 운영하지 않아요.</p>'
-      + '<button type="button" class="btn-primary edu-apply-btn" data-edu-act="apply" id="eduApplyBtn"' + (edu.form.slot ? '' : ' disabled') + '>'
-      + (edu.form.slot ? esc(edu.form.slot) + ' 신청하기' : '회차를 골라 주세요') + '</button>'
+      + bodyHtml
       + '</div>';
   }
 
@@ -3697,10 +3703,12 @@
       + '<div class="edu-rental-note-row" id="eduRentalNoteRow"' + (anyRental ? '' : ' hidden') + '>'
       + '<textarea class="field" id="eduRentalNote" rows="2" maxlength="200" placeholder="사이즈·요청 사항 (예: 수트 M, 오리발 260)">' + esc(edu.form.rentalNote || '') + '</textarea>'
       + '</div>'
+      + '<details class="edu-caution-toggle">'
+      + '<summary>파손 · 반납 주의사항</summary>'
       + '<ul class="edu-rental-caution">'
       + '<li>※ 장비 이용 중 부주의 또는 과실로 인해 장비가 파손될 경우, 해당 장비의 수리비 또는 교체 비용 전액을 부담하셔야 하는 점 양해 부탁드립니다.</li>'
       + '<li>※ 장비 반납 시에는 반드시 담당 강사에게 직접 전달해 주시고, 장비의 파손 및 이상 유무를 함께 확인해 주시기 바랍니다.</li>'
-      + '</ul>'
+      + '</ul></details>'
       + '</div>'
       + '<div class="edu-opt-block">'
       + '<label class="edu-item edu-theory-row">'
@@ -3793,19 +3801,23 @@
   }
 
   function eduOpenApplySheet() {
-    if (!edu.form.pool || !eduValidDate(edu.form.date) || !edu.form.slot) {
+    var pool = edu.form.pool;
+    var isTheory = pool === "이론";
+    var dateKeyValue = isTheory ? (edu.form.theoryDate || todayKey()) : edu.form.date;
+    var slot = isTheory ? (edu.form.theoryDate ? "이론 시작" : "날짜 미지정") : edu.form.slot;
+
+    if (!pool || (!isTheory && (!eduValidDate(dateKeyValue) || !slot))) {
       toast("수영장 · 날짜 · 회차를 골라 주세요.");
       return;
     }
-    var pool = edu.form.pool;
-    var dateKeyValue = edu.form.date;
-    var slot = edu.form.slot;
     var fee = eduFeeInfo(pool, dateKeyValue);
-    var states = eduSlotStates(pool, dateKeyValue);
-    var chosen = states.filter(function (s) { return s.label === slot; })[0];
-    if (!chosen || chosen.disabled) {
-      toast("지금은 신청할 수 없는 회차예요. 날짜를 다시 확인해 주세요.");
-      return;
+    if (!isTheory) {
+      var states = eduSlotStates(pool, dateKeyValue);
+      var chosen = states.filter(function (s) { return s.label === slot; })[0];
+      if (!chosen || chosen.disabled) {
+        toast("지금은 신청할 수 없는 회차예요. 날짜를 다시 확인해 주세요.");
+        return;
+      }
     }
 
     var info = POOL_INFO[pool];
@@ -3847,15 +3859,23 @@
         + '</ul></div>'
       : '';
 
+    var warnBox = info.fee
+      ? '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
+        + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>'
+      : '';
+
+    var lessonDisplay = isTheory
+      ? (edu.form.theoryDate ? '이론 · ' + longDate(edu.form.theoryDate) + ' 시작' : '이론 · 날짜 미지정')
+      : (pool + ' · ' + longDate(dateKeyValue) + ' ' + slot);
+
     var html = '<div class="edu-sheet">'
       + '<ul class="edu-sheet-rows">'
-      + '<li><span>수업</span><strong>' + esc(pool) + ' · ' + esc(longDate(dateKeyValue)) + ' ' + esc(slot) + '</strong></li>'
+      + '<li><span>수업</span><strong>' + esc(lessonDisplay) + '</strong></li>'
       + '<li><span>과정</span><strong>' + esc(edu.course ? edu.course.level : "") + '</strong></li>'
       + feeRows
       + '</ul>'
       + depositBox
-      + '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
-      + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>'
+      + warnBox
       + optionsBox
       + '<label class="edu-agree"><input type="checkbox" id="eduAgreeRefund" checked>'
       + '<span>위 내용을 확인했고 신청에 동의합니다.</span></label>'
@@ -4009,11 +4029,10 @@
     var theory = $("#eduTheoryDone");
     var theoryAt = $("#eduTheoryAt");
     var iso = null;
-    if (theory && theory.checked) {
-      var raw = theoryAt && theoryAt.value ? theoryAt.value : "";
-      var d = raw ? new Date(raw) : new Date();
-      if (isNaN(d.getTime())) d = new Date();
-      iso = d.toISOString();
+    var raw = theoryAt && theoryAt.value ? theoryAt.value : "";
+    if (raw) {
+      var d = new Date(raw + "T00:00:00");
+      if (!isNaN(d.getTime())) iso = d.toISOString();
     }
     return {
       checklist: checklist,
@@ -4202,6 +4221,10 @@
     var t = ev.target;
     if (!t || !t.closest || !$("#eduBody") || !$("#eduBody").contains(t)) return;
 
+    if (t.id === "eduTheoryReqDate") {
+      edu.form.theoryDate = t.value || "";
+      return;
+    }
     if (t.id === "eduReqDate") {
       if (!eduValidDate(t.value)) {
         toast("날짜를 다시 골라 주세요.");
@@ -4239,10 +4262,6 @@
       return;
     }
     if (t.id === "eduTheoryDone") {
-      var at = $("#eduTheoryAt");
-      if (t.checked && at && !at.value) {
-        at.value = eduLocalInput(new Date().toISOString());
-      }
       eduQueueSave();
       return;
     }

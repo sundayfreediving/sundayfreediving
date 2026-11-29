@@ -4402,9 +4402,9 @@ svg {
 /* 진행률 */
 .edu-progress {
   position: relative;
-  height: 26px;
-  margin: 10px 0 12px;
-  border-radius: 9px;
+  height: 18px;
+  margin: 8px 0 10px;
+  border-radius: 999px;
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -4421,43 +4421,58 @@ svg {
   align-items: center;
   justify-content: flex-end;
   padding-right: 9px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 750;
   color: var(--ink);
 }
 
 /* 성취표 */
-.edu-group { margin-top: 10px; }
+.edu-group {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
 .edu-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 2px 6px;
-  font-size: 11.5px;
+  padding: 9px 12px;
+  font-size: 12.5px;
   font-weight: 750;
-  letter-spacing: 0.02em;
-  color: var(--ink-3);
-}
-.edu-group-count { font-size: 11px; font-weight: 650; color: var(--ink-3); }
-.edu-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 8px 4px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-  line-height: 1.4;
+  color: var(--ink);
+  list-style: none;
   cursor: pointer;
 }
+.edu-group-head::-webkit-details-marker { display: none; }
+.edu-group-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.edu-group[open] .edu-group-head { border-bottom: 1px solid var(--line); }
+.edu-group-body { padding: 0 10px 4px; }
+.edu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.edu-group-body .edu-item:first-child { border-top: none; }
 .edu-item input[type="checkbox"] {
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
   accent-color: var(--teal);
 }
 .edu-item-name { display: flex; flex-direction: column; gap: 1px; }
-.edu-item-name em { font-style: normal; font-size: 11px; color: var(--ink-3); }
+.edu-item-name em { font-style: normal; font-size: 10.5px; color: var(--ink-3); }
 .edu-item.is-readonly { cursor: default; }
 .edu-item.is-checked .edu-item-name { color: var(--ink-2); }
 .edu-tick {
@@ -4465,16 +4480,50 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 6px;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
   background: var(--surface-3);
   color: transparent;
 }
-.edu-tick svg { width: 13px; height: 13px; }
+.edu-tick svg { width: 12px; height: 12px; }
 .edu-item.is-checked .edu-tick { background: var(--teal); color: #14171d; }
-.edu-theory-row { border-top: none; background: var(--surface-2); border-radius: 11px; padding: 10px 11px; margin-bottom: 2px; }
+.edu-theory-row { border-top: none; background: var(--surface-2); border-radius: 11px; padding: 9px 11px; margin-bottom: 2px; }
+.edu-theory-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-top: 8px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.edu-theory-check { border-top: none; padding: 4px 0; flex: none; }
+.edu-theory-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.edu-theory-date .field { width: auto; min-width: 132px; margin: 0; padding: 5px 8px; font-size: 13px; }
+.edu-level-select { width: auto; min-width: 96px; margin: 0; padding: 6px 10px; font-size: 13px; }
+.edu-notes-compact { margin-top: 8px; }
+.edu-notes-compact .field { margin: 0; padding: 8px 10px; font-size: 13.5px; }
+.edu-theory-req { margin: 8px 0 4px; }
+.edu-caution-toggle { margin-top: 6px; }
+.edu-caution-toggle summary {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+  cursor: pointer;
+  list-style: none;
+}
+.edu-caution-toggle summary::-webkit-details-marker { display: none; }
+.edu-caution-toggle[open] summary { margin-bottom: 4px; color: var(--ink-2); }
 
 /* 교육생 관리 */
 .edu-student-chips {
