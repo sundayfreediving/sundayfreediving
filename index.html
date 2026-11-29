@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="./manifest.webmanifest?v=1.4.6">
+<link rel="manifest" href="./manifest.webmanifest?v=1.4.7">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
@@ -21,7 +21,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="선데이">
-<link rel="stylesheet" href="./styles.css?v=1.4.6">
+<link rel="stylesheet" href="./styles.css?v=1.4.7">
 </head>
 <body>
 
@@ -142,7 +142,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.4.6" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.4.7" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
@@ -279,9 +279,15 @@
         <div class="collapsible" id="pbEditRow">
           <div class="collapsible-inner">
             <div class="pb-edit">
-              <input class="field mono" id="pbInput" inputmode="numeric" autocomplete="off" placeholder="2:30" aria-label="개인 최고 기록">
+              <input class="field mono" id="pbInput" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="2:30" aria-label="개인 최고 기록">
               <button class="btn-primary btn-small" id="pbSaveBtn" type="button">저장</button>
               <button class="btn-ghost" id="pbCancelBtn" type="button">취소</button>
+            </div>
+            <div class="pb-nudge-row" aria-label="PB 빠른 조절">
+              <button type="button" class="pb-nudge-btn" data-pb-nudge="-10">-10초</button>
+              <button type="button" class="pb-nudge-btn" data-pb-nudge="-5">-5초</button>
+              <button type="button" class="pb-nudge-btn" data-pb-nudge="5">+5초</button>
+              <button type="button" class="pb-nudge-btn" data-pb-nudge="10">+10초</button>
             </div>
           </div>
         </div>
@@ -700,7 +706,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="./config.js?v=1.4.6"></script>
-<script src="./app.js?v=1.4.6"></script>
+<script src="./config.js?v=1.4.7"></script>
+<script src="./app.js?v=1.4.7"></script>
 </body>
 </html>

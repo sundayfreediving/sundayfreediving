@@ -70,7 +70,7 @@
 
   function formatDigitsAsMinSec(raw) {
     var digits = String(raw || "").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-    if (!digits) return "";
+    if (!digits || !/[1-9]/.test(digits)) return "";
     digits = digits.slice(-4);
     if (digits.length <= 2) {
       return "0:" + (digits.length === 1 ? "0" + digits : digits);
@@ -87,6 +87,10 @@
       var formatted = formatDigitsAsMinSec(inputEl.value);
       if (inputEl.value !== formatted) {
         inputEl.value = formatted;
+        try {
+          var len = formatted.length;
+          inputEl.setSelectionRange(len, len);
+        } catch (err) {}
       }
     });
   }
@@ -1192,8 +1196,13 @@
   var sheetTitleEl = $("#sheetTitle");
   var backdropEl = $("#sheetBackdrop");
   var sheetHideTimer = null;
+  var sheetCleanupFn = null;
 
   function openSheet(title, html) {
+    if (typeof sheetCleanupFn === "function") {
+      try { sheetCleanupFn(); } catch (err) {}
+      sheetCleanupFn = null;
+    }
     clearTimeout(sheetHideTimer);
     sheetTitleEl.textContent = title;
     sheetBodyEl.innerHTML = html;
@@ -1208,6 +1217,10 @@
   }
 
   function closeSheet() {
+    if (typeof sheetCleanupFn === "function") {
+      try { sheetCleanupFn(); } catch (err) {}
+      sheetCleanupFn = null;
+    }
     sheetEl.classList.remove("is-open");
     backdropEl.classList.remove("is-open");
     document.body.classList.remove("is-locked");
@@ -1291,10 +1304,13 @@
       total += r.hold + r.rest;
       rowsHtml += '<div class="table-row' + (i % 2 ? " alt" : "") + (i === table.length - 1 ? " final" : "") + '">'
         + '<span class="rnd">' + r.round + '</span>'
-        + '<button type="button" class="cell-btn hold" data-idx="' + i + '" data-field="hold" aria-label="' + r.round + '라운드 숨참기 시간 수정">' + fmt(r.hold) + '</button>'
-        + '<button type="button" class="cell-btn rest" data-idx="' + i + '" data-field="rest" aria-label="' + r.round + '라운드 휴식 시간 수정">' + fmt(r.rest) + '</button>'
+        + '<button type="button" class="cell-btn hold" data-idx="' + i + '" data-field="hold" aria-label="' + r.round + '라운드 숨참기 시간 수정"><span>' + fmt(r.hold) + '</span></button>'
+        + '<button type="button" class="cell-btn rest" data-idx="' + i + '" data-field="rest" aria-label="' + r.round + '라운드 휴식 시간 수정"><span>' + fmt(r.rest) + '</span></button>'
         + '</div>';
     });
+    if (table.length < 15) {
+      rowsHtml += '<button type="button" class="table-add-row-btn" id="addTableRoundBtn">+ 라운드 추가</button>';
+    }
     tablePreviewEl.innerHTML = rowsHtml;
     tableTotalEl.textContent = "총 " + Math.ceil(total / 60) + "분";
 
@@ -3136,6 +3152,15 @@
         renderHome();
         toast(code + " " + formatDiscVal(code, res.value) + " 기록했어요!");
       });
+      discWrap.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter") return;
+        var inp = ev.target.closest(".disc-num");
+        if (!inp) return;
+        ev.preventDefault();
+        var row = inp.closest(".disc-row");
+        var saveBtn = row && row.querySelector("[data-disc-save]");
+        if (saveBtn) saveBtn.click();
+      });
     }
 
     var saveAllDiscBtn = $("#saveAllDiscBtn");
@@ -3229,6 +3254,18 @@
       renderBreath();
       toast("PB를 " + fmt(val) + "로 저장했어요.");
     });
+    pbInputEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); $("#pbSaveBtn").click(); }
+      else if (ev.key === "Escape") { ev.preventDefault(); $("#pbCancelBtn").click(); }
+    });
+    pbEditRowEl.addEventListener("click", function (ev) {
+      var nudgeBtn = ev.target.closest("[data-pb-nudge]");
+      if (!nudgeBtn) return;
+      var delta = parseInt(nudgeBtn.getAttribute("data-pb-nudge"), 10);
+      var cur = parseTimeInput(pbInputEl.value);
+      if (cur === null) cur = prefs.pb;
+      pbInputEl.value = fmt(clamp(cur + delta, 20, 900));
+    });
 
     // 설정 접기/펼치기
     var settingsToggleBtn = $("#settingsToggleBtn");
@@ -3288,129 +3325,420 @@
       });
     });
 
+    // ---------- 공용 숫자 키패드 시트 (테이블 셀 / 설정) ----------
+    function renderNumPadHtml(opts) {
+      var navHtml = opts.hasNav
+        ? '<div class="numpad-nav">'
+          + '<button type="button" class="numpad-nav-btn" id="npPrevBtn"' + (opts.canPrev ? "" : " disabled") + '>← 이전 칸</button>'
+          + '<span class="numpad-nav-badge">' + esc(opts.badge || "") + '</span>'
+          + '<button type="button" class="numpad-nav-btn" id="npNextBtn"' + (opts.canNext ? "" : " disabled") + '>다음 칸 →</button>'
+          + '</div>'
+        : (opts.badge ? '<div class="numpad-nav is-single"><span class="numpad-nav-badge">' + esc(opts.badge) + '</span></div>' : "");
+
+      var stepsHtml = (opts.steps || []).map(function (d) {
+        var label = (d > 0 ? "+" : "") + d + (opts.stepUnit || "");
+        return '<button type="button" class="numpad-step-pill" data-np-step="' + d + '">' + label + '</button>';
+      }).join("");
+
+      var batchHtml = opts.batchLabel
+        ? '<button type="button" class="btn-ghost numpad-batch-btn" id="npBatchBtn">' + esc(opts.batchLabel) + '</button>'
+        : "";
+
+      var deleteRoundHtml = opts.canDeleteRound
+        ? '<button type="button" class="btn-ghost danger numpad-del-round-btn" id="npDelRoundBtn">이 라운드 삭제</button>'
+        : "";
+
+      return '<div class="numpad-sheet">'
+        + navHtml
+        + '<div class="numpad-display">'
+        +   '<div class="numpad-val" id="npDisplay">' + esc(opts.display) + '</div>'
+        +   '<div class="numpad-sub" id="npSub">' + esc(opts.sub || "") + '</div>'
+        + '</div>'
+        + (stepsHtml ? '<div class="numpad-steps">' + stepsHtml + '</div>' : "")
+        + '<div class="numpad-grid" id="npGrid">'
+        +   '<button type="button" class="numpad-key" data-np-key="1">1</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="2">2</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="3">3</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="4">4</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="5">5</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="6">6</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="7">7</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="8">8</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="9">9</button>'
+        +   '<button type="button" class="numpad-key is-fn" data-np-key="clear">C</button>'
+        +   '<button type="button" class="numpad-key" data-np-key="0">0</button>'
+        +   '<button type="button" class="numpad-key is-fn" data-np-key="back" aria-label="지우기">⌫</button>'
+        + '</div>'
+        + (batchHtml || deleteRoundHtml ? '<div class="numpad-extra">' + batchHtml + deleteRoundHtml + '</div>' : "")
+        + '<div class="numpad-actions">'
+        +   '<button type="button" class="btn-ghost" id="npCancelBtn">취소</button>'
+        +   '<button type="button" class="btn-primary" id="npSaveBtn">적용</button>'
+        + '</div>'
+        + '</div>';
+    }
+
+    function openTableCellEditor(idx, field) {
+      var table = buildTable();
+      if (!table[idx]) return;
+      var s = currentSettings();
+      var curSec = table[idx][field];
+      var digitBuf = ""; // empty means untouched until user types a digit
+      var curVal = curSec;
+      var fieldLabel = field === "hold" ? "숨참기" : "휴식";
+      var typeBadge = (state.tableType === "co2" ? "CO2" : "O2") + " · " + table.length + "라운드";
+      var canPrev = !(idx === 0 && field === "hold");
+      var canNext = !(idx === table.length - 1 && field === "rest");
+
+      openSheet((idx + 1) + "라운드 · " + fieldLabel, renderNumPadHtml({
+        hasNav: true,
+        canPrev: canPrev,
+        canNext: canNext,
+        badge: typeBadge,
+        display: fmt(curVal),
+        sub: curVal + "초 · 5초 ~ 15분 (예: 1 1 5 → 1:15)",
+        steps: [-30, -10, -5, 5, 10, 30],
+        stepUnit: "초",
+        batchLabel: "모든 라운드 " + fieldLabel + "에 적용",
+        canDeleteRound: table.length > 3
+      }));
+
+      var dispEl = $("#npDisplay");
+      var subEl = $("#npSub");
+
+      function updateDisplay() {
+        if (dispEl) dispEl.textContent = fmt(curVal);
+        if (subEl) {
+          var invalid = curVal < 5 || curVal > 900;
+          subEl.textContent = curVal + "초" + (invalid ? " (5초 ~ 15분 사이로 맞춰주세요)" : " · 5초 ~ 15분");
+          subEl.classList.toggle("is-warn", invalid);
+        }
+      }
+
+      function commitCurrent(closeAfter) {
+        if (curVal < 5 || curVal > 900) {
+          toast("5초 ~ 15분 사이로 입력해 주세요.");
+          return false;
+        }
+        if (!s.customRows || !s.customRows.length) {
+          s.customRows = table.map(function (r) { return { hold: r.hold, rest: r.rest }; });
+        }
+        s.customRows[idx][field] = clamp(curVal, 5, 900);
+        s.rounds = s.customRows.length;
+        savePrefs();
+        renderBreath();
+        if (closeAfter) closeSheet();
+        return true;
+      }
+
+      function handleKey(k) {
+        if (k === "clear") {
+          digitBuf = "";
+          curVal = 0;
+          updateDisplay();
+          return;
+        }
+        if (k === "back") {
+          if (!digitBuf) {
+            // Convert current value into digits first so backspace edits naturally
+            var m = Math.floor(curVal / 60);
+            var sc = curVal % 60;
+            digitBuf = (m > 0 ? String(m) + pad2(sc) : String(sc)).replace(/^0+/, "");
+          }
+          digitBuf = digitBuf.slice(0, -1);
+        } else if (/^\d$/.test(k)) {
+          if (digitBuf.length >= 4) digitBuf = digitBuf.slice(1);
+          digitBuf += k;
+          digitBuf = digitBuf.replace(/^0+(?=\d)/, "");
+        }
+        if (!digitBuf) {
+          curVal = 0;
+        } else if (digitBuf.length <= 2) {
+          curVal = parseInt(digitBuf, 10);
+        } else {
+          var mins = parseInt(digitBuf.slice(0, -2), 10);
+          var secs = parseInt(digitBuf.slice(-2), 10);
+          curVal = mins * 60 + secs;
+        }
+        updateDisplay();
+      }
+
+      sheetBodyEl.addEventListener("click", function (ev) {
+        var keyBtn = ev.target.closest("[data-np-key]");
+        if (keyBtn) {
+          handleKey(keyBtn.getAttribute("data-np-key"));
+          return;
+        }
+        var stepBtn = ev.target.closest("[data-np-step]");
+        if (stepBtn) {
+          digitBuf = "";
+          curVal = clamp(curVal + parseInt(stepBtn.getAttribute("data-np-step"), 10), 5, 900);
+          updateDisplay();
+          return;
+        }
+        if (ev.target.closest("#npPrevBtn")) {
+          if (!commitCurrent(false)) return;
+          var prevIdx = field === "rest" ? idx : idx - 1;
+          var prevField = field === "rest" ? "hold" : "rest";
+          if (prevIdx >= 0) openTableCellEditor(prevIdx, prevField);
+          return;
+        }
+        if (ev.target.closest("#npNextBtn")) {
+          if (!commitCurrent(false)) return;
+          var nextIdx = field === "hold" ? idx : idx + 1;
+          var nextField = field === "hold" ? "rest" : "hold";
+          if (nextIdx < table.length) openTableCellEditor(nextIdx, nextField);
+          return;
+        }
+        if (ev.target.closest("#npBatchBtn")) {
+          if (curVal < 5 || curVal > 900) {
+            toast("5초 ~ 15분 사이로 입력해 주세요.");
+            return;
+          }
+          if (!s.customRows || !s.customRows.length) {
+            s.customRows = table.map(function (r) { return { hold: r.hold, rest: r.rest }; });
+          }
+          s.customRows.forEach(function (r) { r[field] = clamp(curVal, 5, 900); });
+          s.rounds = s.customRows.length;
+          savePrefs();
+          renderBreath();
+          closeSheet();
+          toast("모든 라운드 " + fieldLabel + "을 " + fmt(curVal) + "로 맞췄어요.");
+          return;
+        }
+        if (ev.target.closest("#npDelRoundBtn")) {
+          if (table.length <= 3) return;
+          if (!s.customRows || !s.customRows.length) {
+            s.customRows = table.map(function (r) { return { hold: r.hold, rest: r.rest }; });
+          }
+          s.customRows.splice(idx, 1);
+          s.rounds = s.customRows.length;
+          savePrefs();
+          renderBreath();
+          closeSheet();
+          toast((idx + 1) + "라운드를 삭제했어요.");
+          return;
+        }
+        if (ev.target.closest("#npSaveBtn")) {
+          commitCurrent(true);
+          return;
+        }
+        if (ev.target.closest("#npCancelBtn")) {
+          closeSheet();
+        }
+      });
+
+      function onKeyDown(ev) {
+        if (sheetEl.hidden) return;
+        if (/^\d$/.test(ev.key)) { ev.preventDefault(); handleKey(ev.key); }
+        else if (ev.key === "Backspace") { ev.preventDefault(); handleKey("back"); }
+        else if (ev.key === "Enter") { ev.preventDefault(); commitCurrent(true); }
+        else if (ev.key === "Escape") { ev.preventDefault(); closeSheet(); }
+      }
+      document.addEventListener("keydown", onKeyDown);
+      sheetCleanupFn = function () { document.removeEventListener("keydown", onKeyDown); };
+    }
+
+    function openSettingEditor(key) {
+      var s = currentSettings();
+      var cfg = {
+        rounds: {
+          title: "라운드 수",
+          badge: (state.tableType === "co2" ? "CO2" : "O2") + " 설정",
+          val: s.customRows ? s.customRows.length : s.rounds,
+          min: 3, max: 15,
+          isTime: false,
+          unit: "라운드",
+          steps: [-2, -1, 1, 2],
+          stepUnit: ""
+        },
+        holdPct: {
+          title: "숨참기 (PB 대비 %)",
+          badge: "PB " + fmt(prefs.pb) + " 기준",
+          val: s.holdPct,
+          min: 30, max: 90,
+          isTime: false,
+          unit: "%",
+          steps: [-10, -5, 5, 10],
+          stepUnit: "%"
+        },
+        restStart: {
+          title: "휴식 시작 시간",
+          badge: (state.tableType === "co2" ? "CO2" : "O2") + " 설정",
+          val: s.restStart,
+          min: 30, max: 300,
+          isTime: true,
+          unit: "초",
+          steps: [-30, -15, -5, 5, 15, 30],
+          stepUnit: "초"
+        },
+        stepSec: {
+          title: state.tableType === "co2" ? "라운드마다 휴식 감소" : "라운드마다 숨참기 증가",
+          badge: (state.tableType === "co2" ? "CO2" : "O2") + " 설정",
+          val: s.stepSec,
+          min: state.tableType === "co2" ? 0 : 5, max: 45,
+          isTime: false,
+          unit: "초",
+          steps: [-10, -5, -1, 1, 5, 10],
+          stepUnit: "초"
+        }
+      }[key];
+      if (!cfg) return;
+
+      var curVal = cfg.val;
+      var digitBuf = "";
+
+      function formatDisp(v) {
+        if (cfg.isTime) return fmt(v);
+        return v + cfg.unit;
+      }
+      function formatSub(v) {
+        var rangeTxt = cfg.isTime
+          ? (fmt(cfg.min) + " ~ " + fmt(cfg.max))
+          : (cfg.min + cfg.unit + " ~ " + cfg.max + cfg.unit);
+        if (key === "holdPct") {
+          var sec = Math.max(5, Math.round(prefs.pb * v / 100));
+          return "약 " + fmt(sec) + " · 허용 범위 " + rangeTxt;
+        }
+        return "허용 범위 " + rangeTxt;
+      }
+
+      openSheet(cfg.title, renderNumPadHtml({
+        hasNav: false,
+        badge: cfg.badge,
+        display: formatDisp(curVal),
+        sub: formatSub(curVal),
+        steps: cfg.steps,
+        stepUnit: cfg.stepUnit
+      }));
+
+      var dispEl = $("#npDisplay");
+      var subEl = $("#npSub");
+
+      function updateDisplay() {
+        if (dispEl) dispEl.textContent = formatDisp(curVal);
+        if (subEl) {
+          var invalid = curVal < cfg.min || curVal > cfg.max;
+          subEl.textContent = formatSub(curVal);
+          subEl.classList.toggle("is-warn", invalid);
+        }
+      }
+
+      function handleKey(k) {
+        if (k === "clear") {
+          digitBuf = "";
+          curVal = 0;
+          updateDisplay();
+          return;
+        }
+        if (k === "back") {
+          if (!digitBuf) {
+            if (cfg.isTime) {
+              var m = Math.floor(curVal / 60);
+              var sc = curVal % 60;
+              digitBuf = (m > 0 ? String(m) + pad2(sc) : String(sc)).replace(/^0+/, "");
+            } else {
+              digitBuf = String(curVal);
+            }
+          }
+          digitBuf = digitBuf.slice(0, -1);
+        } else if (/^\d$/.test(k)) {
+          var maxLen = cfg.isTime ? 4 : 3;
+          if (digitBuf.length >= maxLen) digitBuf = digitBuf.slice(1);
+          digitBuf += k;
+          digitBuf = digitBuf.replace(/^0+(?=\d)/, "");
+        }
+        if (!digitBuf) {
+          curVal = 0;
+        } else if (cfg.isTime) {
+          if (digitBuf.length <= 2) curVal = parseInt(digitBuf, 10);
+          else curVal = parseInt(digitBuf.slice(0, -2), 10) * 60 + parseInt(digitBuf.slice(-2), 10);
+        } else {
+          curVal = parseInt(digitBuf, 10);
+        }
+        updateDisplay();
+      }
+
+      function commitSetting() {
+        var finalVal = clamp(curVal, cfg.min, cfg.max);
+        if (key === "rounds") {
+          s.rounds = finalVal;
+          if (s.customRows && s.customRows.length) {
+            if (finalVal < s.customRows.length) s.customRows = s.customRows.slice(0, finalVal);
+            else while (s.customRows.length < finalVal) {
+              var last = s.customRows[s.customRows.length - 1];
+              s.customRows.push({ hold: last.hold, rest: last.rest });
+            }
+          }
+        } else {
+          s.customRows = null;
+          if (key === "holdPct") s.holdPct = finalVal;
+          if (key === "restStart") s.restStart = finalVal;
+          if (key === "stepSec") s.stepSec = finalVal;
+        }
+        savePrefs();
+        renderBreath();
+        closeSheet();
+      }
+
+      sheetBodyEl.addEventListener("click", function (ev) {
+        var keyBtn = ev.target.closest("[data-np-key]");
+        if (keyBtn) {
+          handleKey(keyBtn.getAttribute("data-np-key"));
+          return;
+        }
+        var stepBtn = ev.target.closest("[data-np-step]");
+        if (stepBtn) {
+          digitBuf = "";
+          curVal = clamp(curVal + parseInt(stepBtn.getAttribute("data-np-step"), 10), cfg.min, cfg.max);
+          updateDisplay();
+          return;
+        }
+        if (ev.target.closest("#npSaveBtn")) { commitSetting(); return; }
+        if (ev.target.closest("#npCancelBtn")) { closeSheet(); }
+      });
+
+      function onKeyDown(ev) {
+        if (sheetEl.hidden) return;
+        if (/^\d$/.test(ev.key)) { ev.preventDefault(); handleKey(ev.key); }
+        else if (ev.key === "Backspace") { ev.preventDefault(); handleKey("back"); }
+        else if (ev.key === "Enter") { ev.preventDefault(); commitSetting(); }
+        else if (ev.key === "Escape") { ev.preventDefault(); closeSheet(); }
+      }
+      document.addEventListener("keydown", onKeyDown);
+      sheetCleanupFn = function () { document.removeEventListener("keydown", onKeyDown); };
+    }
+
     // 테이블 설정 숫자 직접 클릭해서 수정
     var tableSettingsEl = $("#tableSettings");
     if (tableSettingsEl) {
-      function openSettingInlineEdit(outEl) {
-        if (!outEl || tableSettingsEl.querySelector(".step-inline-input")) return;
-        var key = outEl.getAttribute("data-edit-setting");
-        var s = currentSettings();
-        var isTime = (key === "restStart" || key === "stepSec");
-        var input = document.createElement("input");
-        input.type = "text";
-        input.inputMode = "numeric";
-        input.className = "step-inline-input";
-        if (key === "rounds") input.value = String(s.customRows ? s.customRows.length : s.rounds);
-        else if (key === "holdPct") input.value = String(s.holdPct);
-        else if (key === "restStart") { input.value = fmt(s.restStart); attachMinSecMask(input); }
-        else if (key === "stepSec") { input.value = fmt(s.stepSec); attachMinSecMask(input); }
-
-        outEl.hidden = true;
-        outEl.parentNode.insertBefore(input, outEl.nextSibling);
-        input.focus();
-        input.select();
-
-        var done = false;
-        function commit(save) {
-          if (done) return;
-          done = true;
-          if (save) {
-            if (isTime) {
-              var parsedT = parseTimeInput(input.value);
-              if (parsedT === null) {
-                toast("예: 115 → 1:15 형식으로 입력해 주세요.");
-              } else {
-                s.customRows = null;
-                if (key === "restStart") s.restStart = clamp(parsedT, 30, 300);
-                if (key === "stepSec") s.stepSec = clamp(parsedT, state.tableType === "co2" ? 0 : 5, 45);
-                savePrefs();
-              }
-            } else {
-              var num = parseInt(String(input.value || "").replace(/\D/g, ""), 10);
-              if (!isNaN(num)) {
-                if (key === "rounds") {
-                  var nextRounds = clamp(num, 3, 15);
-                  s.rounds = nextRounds;
-                  if (s.customRows && s.customRows.length) {
-                    if (nextRounds < s.customRows.length) s.customRows = s.customRows.slice(0, nextRounds);
-                    else while (s.customRows.length < nextRounds) {
-                      var last = s.customRows[s.customRows.length - 1];
-                      s.customRows.push({ hold: last.hold, rest: last.rest });
-                    }
-                  }
-                } else if (key === "holdPct") {
-                  s.customRows = null;
-                  s.holdPct = clamp(num, 30, 90);
-                }
-                savePrefs();
-              }
-            }
-          }
-          if (input.parentNode) input.parentNode.removeChild(input);
-          outEl.hidden = false;
-          renderBreath();
-        }
-
-        input.addEventListener("keydown", function (ev) {
-          if (ev.key === "Enter") { ev.preventDefault(); commit(true); }
-          else if (ev.key === "Escape") { ev.preventDefault(); commit(false); }
-        });
-        input.addEventListener("blur", function () { commit(true); });
-      }
-
       tableSettingsEl.addEventListener("click", function (e) {
         var outEl = e.target.closest("[data-edit-setting]");
-        if (outEl) openSettingInlineEdit(outEl);
+        if (outEl) openSettingEditor(outEl.getAttribute("data-edit-setting"));
       });
     }
 
-    // 테이블 숫자 직접 클릭해서 수정
+    // 테이블 숫자 직접 클릭해서 수정 & 라운드 추가
     tablePreviewEl.addEventListener("click", function (e) {
+      var addBtn = e.target.closest("#addTableRoundBtn");
+      if (addBtn) {
+        var table = buildTable();
+        if (table.length >= 15) return;
+        var s = currentSettings();
+        if (!s.customRows || !s.customRows.length) {
+          s.customRows = table.map(function (r) { return { hold: r.hold, rest: r.rest }; });
+        }
+        var last = s.customRows[s.customRows.length - 1];
+        s.customRows.push({ hold: last.hold, rest: last.rest });
+        s.rounds = s.customRows.length;
+        savePrefs();
+        renderBreath();
+        return;
+      }
       var btn = e.target.closest(".cell-btn");
-      if (!btn || tablePreviewEl.querySelector(".cell-input")) return;
+      if (!btn) return;
       var idx = parseInt(btn.getAttribute("data-idx"), 10);
       var field = btn.getAttribute("data-field");
-      var table = buildTable();
-      if (!table[idx]) return;
-      var curSec = table[idx][field];
-
-      var input = document.createElement("input");
-      input.type = "text";
-      input.inputMode = "numeric";
-      input.className = "cell-input";
-      input.value = fmt(curSec);
-      input.setAttribute("aria-label", (idx + 1) + "라운드 " + (field === "hold" ? "Apnea Training" : "휴식") + " 시간");
-      attachMinSecMask(input);
-      btn.replaceWith(input);
-      input.focus();
-      input.select();
-
-      var done = false;
-      function commit(save) {
-        if (done) return;
-        done = true;
-        if (save) {
-          var parsed = parseTimeInput(input.value);
-          if (parsed === null || parsed < 5 || parsed > 900) {
-            toast("5초 ~ 15분 사이로 입력해 주세요. 예: 1:30 또는 90");
-          } else {
-            var s = currentSettings();
-            if (!s.customRows || !s.customRows.length) {
-              s.customRows = table.map(function (r) { return { hold: r.hold, rest: r.rest }; });
-            }
-            s.customRows[idx][field] = clamp(parsed, 5, 900);
-            s.rounds = s.customRows.length;
-            savePrefs();
-          }
-        }
-        renderBreath();
-      }
-
-      input.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter") { ev.preventDefault(); commit(true); }
-        else if (ev.key === "Escape") { ev.preventDefault(); commit(false); }
-      });
-      input.addEventListener("blur", function () { commit(true); });
+      openTableCellEditor(idx, field);
     });
 
     var resetCustomBtn = $("#resetCustomTableBtn");
