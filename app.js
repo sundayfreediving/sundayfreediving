@@ -3793,11 +3793,12 @@
   }
 
   function docFormFromDoc(d) {
-    var p = (d && d.payload) || {};
+    var src = d || {};
+    var p = src.payload || {};
     return {
-      name: d.student_name || "",
+      name: src.student_name || "",
       birth: p.birth || "",
-      date: d.signed_date || todayKey(),
+      date: src.signed_date || todayKey(),
       agree: !!p.agree,
       answers: p.answers && typeof p.answers === "object" ? p.answers : {},
       details: p.details && typeof p.details === "object" ? p.details : {}
