@@ -3873,10 +3873,11 @@
     var otherType = type === "waiver" ? "medical" : "waiver";
     var other = docOwn(otherType);
     if (other && other.student_name) return other.student_name;
-    var saved = lsGet("sfd.docName", "");
-    if (typeof saved === "string" && saved) return saved;
+    // 미리보기 중에는 그 교육생 이름으로 채운다.
     var pv = eduPreviewCourse();
     if (pv && pv.student_name) return pv.student_name;
+    var saved = lsGet("sfd.docName", "");
+    if (typeof saved === "string" && saved) return saved;
     if (edu.course && edu.course.student_name) return edu.course.student_name;
     if (prefs && prefs.nickname) return String(prefs.nickname);
     if (account.email) return String(account.email).split("@")[0];
@@ -5071,7 +5072,7 @@
     var html = '<div class="edu-sheet">'
       + '<ul class="edu-sheet-rows">'
       + '<li><span>수업</span><strong>' + esc(lessonDisplay) + '</strong></li>'
-      + '<li><span>과정</span><strong>' + esc(edu.course ? edu.course.level : "") + '</strong></li>'
+      + '<li><span>과정</span><strong>' + esc((eduPreviewCourse() || edu.course || {}).level || "") + '</strong></li>'
       + feeRows
       + '</ul>'
       + depositBox
