@@ -4915,7 +4915,12 @@ svg {
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  max-width: 560px;
+  margin: 0 auto;
   animation: docIn 0.26s var(--ease) both;
+}
+@media (min-width: 561px) {
+  .doc-screen { box-shadow: var(--shadow-md); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
 .doc-screen[hidden] { display: none !important; }
 @keyframes docIn { from { opacity: 0; transform: translateY(10px); } }
