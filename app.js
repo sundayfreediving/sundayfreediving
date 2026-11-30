@@ -3920,7 +3920,8 @@
       + '<p class="dc-mini">한 서류에 적은 성명은 다른 서류에도 그대로 쓰여요.</p>'
       + (type === "medical"
         ? '<div class="dc-row"><label class="dc-field" for="docBirthInput"><span>생년월일</span>'
-          + '<input class="field" id="docBirthInput" type="date" value="' + esc(f.birth) + '" data-doc-input="birth"></label>'
+          + '<input class="field" id="docBirthInput" type="text" inputmode="numeric" autocomplete="bday" maxlength="10"'
+          + ' placeholder="예: 1990-05-12" value="' + esc(f.birth) + '" data-doc-input="birth"></label>'
           + '<label class="dc-field" for="docDateInput"><span>작성 날짜</span>'
           + '<input class="field" id="docDateInput" type="date" value="' + esc(f.date) + '" data-doc-input="date"></label></div>'
         : '<div class="dc-row"><label class="dc-field" for="docDateInput"><span>서명 날짜</span>'
@@ -4011,6 +4012,13 @@
       + '<p class="dc-mini">이 칸은 의사 선생님이 직접 적고 서명합니다. 진료 후 확인서를 받아 강사에게 전달해 주세요.</p>'
       + '<p class="dc-p dc-doctor-foot">상기 본인의 서명은 본인이 해당 지원자의 의료 진술서를 완벽하게 검토하였고 프리다이빙에서 금기시하는 어떠한 항목도 발견하지 못하였음을 증명합니다.</p>'
       + '</div></details>';
+  }
+
+  function docFormatBirth(raw) {
+    var d = String(raw || "").replace(/\D/g, "").slice(0, 8);
+    if (d.length <= 4) return d;
+    if (d.length <= 6) return d.slice(0, 4) + "-" + d.slice(4);
+    return d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
   }
 
   function docSignBlockHtml(type, saved) {
@@ -4266,6 +4274,7 @@
     var docBox = $(".dc-doctor");
     if (docBox) {
       if (yes > 0) docBox.setAttribute("open", "");
+      else docBox.removeAttribute("open");
     }
   }
 
@@ -4351,9 +4360,18 @@
       st.form = docFormFromDoc(st.doc || { payload: payload, student_name: payload.name, signed_date: f.date });
       st.mode = "view";
       st.dirty = false;
+      // 저장한 서류를 곧바로 목록에 반영해 교육 탭 카드가 바로 '완료'로 바뀌게 한다.
+      if (row && row.id) {
+        var kept = [];
+        (edu.docs || []).forEach(function (d) {
+          if (String(d.id) !== String(row.id)) kept.push(d);
+        });
+        edu.docs = [row].concat(kept);
+      }
       docRender();
+      renderEducation();
       setTimeout(function () { docMountPads(); }, 30);
-      await eduLoad(true);
+      eduLoad(true).catch(function () {});
       toast("저장했어요. 강사에게 전달됐어요.");
     } catch (err) {
       st.saving = false;
@@ -5483,7 +5501,13 @@
       docRefreshFill();
       return;
     }
-    if (key === "birth") { st.form.birth = t.value; st.dirty = true; return; }
+    if (key === "birth") {
+      var shaped = docFormatBirth(t.value);
+      if (t.value !== shaped) t.value = shaped;
+      st.form.birth = shaped;
+      st.dirty = true;
+      return;
+    }
     if (key === "date") { st.form.date = t.value; st.dirty = true; return; }
     if (key === "agree") { st.form.agree = !!t.checked; st.dirty = true; return; }
     var qn = t.getAttribute("data-doc-detail");
