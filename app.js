@@ -3044,6 +3044,7 @@
     pollTimer: null,
     saveTimer: null,
     saveState: "",
+    docsFold: null,
     doc: null
   };
 
@@ -3083,6 +3084,13 @@
     return eduPoolSessions(entity).filter(function (n) { return n <= total; });
   }
 
+  // 남은 회차 안내 — "1/3회 완료" 같은 X/Y 카운트 대신 남은 횟수만 보여준다 (v1.6.8)
+  function eduPoolRemainText(entity) {
+    var total = eduPoolTotal(entity && entity.level);
+    var left = Math.max(0, total - eduPoolList(entity).length);
+    return left ? "남은 " + left + "회" : "모두 완료";
+  }
+
   function eduPoolInnerHtml(entity, editable) {
     var total = eduPoolTotal(entity && entity.level);
     var list = eduPoolList(entity);
@@ -3104,10 +3112,32 @@
     }
     return '<div class="edu-pool-head">'
       + '<span class="edu-pool-title">수영장 수업</span>'
-      + '<span class="edu-pool-count' + (done >= total ? ' is-done' : '') + '">' + done + '/' + total + '회 완료</span>'
+      + '<span class="edu-pool-count' + (done >= total ? ' is-done' : '') + '">' + eduPoolRemainText(entity) + '</span>'
       + '</div>'
       + '<div class="edu-pool-chips">' + chips.join("") + '</div>'
       + (editable ? '<p class="edu-pool-hint">회차를 누르면 바로 저장됩니다.</p>' : '');
+  }
+
+  // 교육생 화면용 수영장 회차 카드 — 수업 신청 바로 위에 놓는다 (v1.6.8)
+  function eduPoolCardHtml(entity) {
+    var total = eduPoolTotal(entity && entity.level);
+    var list = eduPoolList(entity);
+    var left = Math.max(0, total - list.length);
+    var chips = [];
+    for (var n = 1; n <= total; n += 1) {
+      var on = list.indexOf(n) >= 0;
+      chips.push('<span class="edu-pool-chip' + (on ? ' is-on' : '') + '">'
+        + (on ? '<svg><use href="#i-check"/></svg>' : '') + n + '회차</span>');
+    }
+    return '<div class="card edu-card" id="eduPoolCard">'
+      + '<div class="card-head edu-card-head"><h2>수영장 수업 회차</h2>'
+      + '<span class="edu-chip ' + (left ? 'is-wait' : 'is-ok') + '">' + eduPoolRemainText(entity) + '</span></div>'
+      + '<div class="edu-pool-chips">' + chips.join("") + '</div>'
+      + '<p class="edu-note">'
+      + (left
+        ? '수업을 마치면 강사가 회차를 체크해요. 아래 수업 신청에서 다음 날짜를 골라 주세요.'
+        : '수영장 수업 회차를 모두 마쳤어요.')
+      + '</p></div>';
   }
 
   function eduPoolBarHtml(entity, editable) {
@@ -3129,7 +3159,7 @@
     chips.forEach(function (btn) {
       if (btn.getAttribute("data-id") !== s.id) return;
       var em = btn.querySelector("em");
-      if (em) em.textContent = (s.level || "AIDA2") + " · 수영장 " + eduPoolList(s).length + "/" + eduPoolTotal(s.level);
+      if (em) em.textContent = (s.level || "AIDA2") + " · 수영장 " + eduPoolRemainText(s);
     });
   }
 
@@ -3622,7 +3652,7 @@
       var on = s.id === edu.studentId;
       return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
         + '<span class="edu-chip-name">' + esc(s.student_name || s.email) + '</span>'
-        + '<em>' + esc(s.level || "AIDA2") + ' · 수영장 ' + eduPoolList(s).length + '/' + eduPoolTotal(s.level) + '</em>'
+        + '<em>' + esc(s.level || "AIDA2") + ' · 수영장 ' + esc(eduPoolRemainText(s)) + '</em>'
         + '</button>';
     }).join("");
 
@@ -4603,8 +4633,33 @@
     return '<span class="edu-chip is-wait">미제출</span>';
   }
 
+  // 서류 접기/펼치기 — 서류를 다 쓰면 접힌 채로, 아직이면 펼친 채로 보여준다 (v1.6.8)
+  function eduDocsOpen() {
+    if (edu.docsFold === true || edu.docsFold === false) return edu.docsFold;
+    return !DOC_ORDERS.every(function (t) { return docFilled(docOwn(t)); });
+  }
+
   function eduDocsCardHtml() {
     if (!account.userId) return "";
+    var allDone = DOC_ORDERS.every(function (t) { return docFilled(docOwn(t)); });
+    var open = eduDocsOpen();
+    var short = { waiver: "면책", medical: "의료" };
+
+    // 한 줄 바 — 서류 이름·상태를 눌러 바로 보기/작성할 수 있다.
+    var pills = DOC_ORDERS.map(function (t) {
+      var d = docOwn(t);
+      var done = docFilled(d);
+      var yesCount = t === "medical" && d ? docYesCount((d.payload || {}).answers) : 0;
+      return '<button type="button" class="edu-doc-pill' + (done ? ' is-on' : '') + '"'
+        + ' data-edu-act="open-doc" data-type="' + t + '"'
+        + ' title="' + esc(DOC_META[t].full + ' ' + DOC_META[t].ver + (done ? ' · ' + docFmtDate(d.signed_date) + ' 서명' : '')) + '">'
+        + '<span class="edu-doc-pill-dot" aria-hidden="true"></span>'
+        + esc(short[t] || DOC_META[t].label)
+        + (done ? ' 완료' : ' 작성')
+        + (yesCount ? '<em class="edu-doc-yes">예 ' + yesCount + '</em>' : '')
+        + '</button>';
+    }).join("");
+
     var rows = DOC_ORDERS.map(function (t) {
       var meta = DOC_META[t];
       var d = docOwn(t);
@@ -4622,13 +4677,20 @@
         + (done ? '보기' : '작성') + '</button>'
         + '</div></li>';
     }).join("");
-    var allDone = DOC_ORDERS.every(function (t) { return docFilled(docOwn(t)); });
-    return '<div class="card edu-card" id="eduDocsCard">'
-      + '<div class="card-head edu-card-head"><h2><svg class="edu-head-icon"><use href="#i-doc"/></svg>수업 전 서류</h2>'
-      + (allDone ? '<span class="edu-chip is-ok">제출 완료</span>' : '<span class="edu-chip is-wait">작성 필요</span>')
+
+    return '<div class="card edu-card edu-docs-mini" id="eduDocsCard">'
+      + '<div class="edu-docs-bar">'
+      + '<span class="edu-docs-title"><svg class="edu-head-icon"><use href="#i-doc"/></svg>수업 전 서류</span>'
+      + '<span class="edu-docs-pills">' + pills + '</span>'
+      + '<button type="button" class="edu-docs-fold" data-edu-act="toggle-docs" aria-expanded="' + (open ? 'true' : 'false') + '">'
+      + (open ? '접기' : '펼치기') + '<i class="edu-docs-caret" aria-hidden="true"></i></button>'
       + '</div>'
-      + '<p class="edu-card-sub">AIDA 수업 전에 필요한 <b>면책동의서</b>와 <b>의료진술서</b>를 앱에서 바로 쓰고 서명하세요. 저장하면 담당 강사에게 전달됩니다.</p>'
-      + '<ul class="edu-doc-list">' + rows + '</ul>'
+      + (open
+        ? '<ul class="edu-doc-list">' + rows + '</ul>'
+          + '<p class="edu-note">' + (allDone
+            ? '서명한 서류는 담당 강사에게 전달됐어요. 고칠 내용이 있으면 보기에서 수정할 수 있어요.'
+            : 'AIDA 수업 전에 면책동의서와 의료진술서를 쓰고 서명해 주세요. 저장하면 담당 강사에게 전달됩니다.') + '</p>'
+        : '')
       + '</div>';
   }
 
@@ -4680,7 +4742,7 @@
     }).join("");
     return '<div class="edu-doc-block">'
       + '<div class="edu-pool-head"><span class="edu-pool-title">수업 전 서류</span>'
-      + '<span class="edu-mini">' + DOC_ORDERS.filter(function (t) { return docFilled(docOfUser(s, t)); }).length + '/2 제출</span></div>'
+      + '<span class="edu-mini">' + (DOC_ORDERS.every(function (t) { return docFilled(docOfUser(s, t)); }) ? '모두 제출' : '작성 필요') + '</span></div>'
       + rows
       + '</div>';
   }
@@ -4696,8 +4758,9 @@
     var course = eduPreviewCourse() || edu.course;
     if (!course) return eduOnboardingHtml() + eduDocsCardHtml();
     var level = course.level || "AIDA2";
-    return eduMyCourseHtml(course) + eduDocsCardHtml() + eduMyChecklistHtml(course)
-      + eduRequestFormHtml(level) + eduMyRequestsHtml();
+    // v1.6.8 — 내 과정(이론 완료) → 수업 전 서류 → 수영장 남은 회차 → 수업 신청 → 과정성취표 → 내 신청
+    return eduMyCourseHtml(course) + eduDocsCardHtml() + eduPoolCardHtml(course)
+      + eduRequestFormHtml(level) + eduMyChecklistHtml(course) + eduMyRequestsHtml();
   }
 
   function eduOnboardingHtml() {
@@ -4722,17 +4785,6 @@
   function eduMyCourseHtml(course) {
     var level = course.level || "AIDA2";
     var plan = eduPlan(level);
-    var quota = plan.quota.map(function (q) {
-      var used = eduMyRequests(q.pool);
-      var confirmed = used.filter(function (r) { return r.status === "confirmed"; }).length;
-      var pending = used.filter(function (r) { return r.status === "pending"; }).length;
-      var left = Math.max(0, q.count - used.length);
-      return '<div class="edu-quota' + (left === 0 ? ' is-done' : '') + '">'
-        + '<span class="edu-quota-pool">' + esc(q.pool) + '</span>'
-        + '<strong class="edu-quota-left">' + left + '<em>/' + q.count + '일</em></strong>'
-        + '<span class="edu-quota-sub">확정 ' + confirmed + ' · 대기 ' + pending + '</span>'
-        + '</div>';
-    }).join("");
 
     var theory = course.theory_done
       ? '<span class="edu-chip is-ok">이론 완료' + (course.theory_at ? ' · ' + esc(shortDate(eduLocalInput(course.theory_at))) : '') + '</span>'
@@ -4750,8 +4802,6 @@
       + '<span class="edu-course-desc">' + esc(plan.summary) + '</span>'
       + theory
       + '</div>'
-      + '<div class="edu-quota-grid">' + quota + '</div>'
-      + eduPoolBarHtml(course, false)
       + '</div>';
   }
 
@@ -5491,6 +5541,11 @@
     }
     if (act === "toggle-add") {
       edu.addOpen = !edu.addOpen;
+      renderEducation();
+      return;
+    }
+    if (act === "toggle-docs") {
+      edu.docsFold = !eduDocsOpen();
       renderEducation();
       return;
     }

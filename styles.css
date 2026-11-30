@@ -5269,6 +5269,69 @@ svg {
 .edu-doc-act { display: flex; align-items: center; gap: 6px; flex: none; }
 .edu-doc-yes { font-style: normal; font-size: 10px; font-weight: 800; color: var(--danger); background: var(--danger-soft); border-radius: 6px; padding: 2px 5px; margin-left: 3px; }
 
+/* 수업 전 서류 — 한 줄 바 + 접기/펼치기 (v1.6.8) */
+.edu-docs-mini { padding: 9px 12px; }
+.edu-docs-bar { display: flex; align-items: center; gap: 7px; }
+.edu-docs-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.edu-docs-title .edu-head-icon { width: 14px; height: 14px; }
+.edu-docs-pills { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.edu-doc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.edu-doc-pill:active { transform: scale(0.97); }
+.edu-doc-pill.is-on { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+.edu-doc-pill-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.55; }
+.edu-doc-pill.is-on .edu-doc-pill-dot { opacity: 1; }
+.edu-docs-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.edu-docs-caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 0.15s ease;
+}
+.edu-docs-fold[aria-expanded="true"] .edu-docs-caret { transform: rotate(180deg); }
+.edu-docs-mini .edu-doc-list { margin-top: 9px; }
+.edu-docs-mini .edu-doc-row { padding: 8px 10px; border-radius: 12px; }
+.edu-docs-mini .edu-note { margin: 8px 0 1px; }
+
 .edu-doc-stats > summary {
   list-style: none;
   font-size: 11.5px;
