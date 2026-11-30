@@ -3023,6 +3023,7 @@
     error: "",
     course: null,
     students: [],
+    docs: [],
     // 마지막으로 고른 교육생 — 앱을 다시 열어도 그 사람으로 열린다 (v1.5.9)
     studentId: (function () { var v = lsGet("sfd.eduStudent", ""); return typeof v === "string" ? v : ""; })(),
     chipScroll: 0,
@@ -3035,7 +3036,8 @@
     poolBusy: false,
     pollTimer: null,
     saveTimer: null,
-    saveState: ""
+    saveState: "",
+    doc: null
   };
 
   function eduPlan(level) { return EDU_PLANS[level] || EDU_PLANS.AIDA2; }
@@ -3278,6 +3280,10 @@
         var nt = await sb.from("admin_notifications").select("*").eq("is_deleted", false).order("created_at", { ascending: false }).limit(120);
         if (nt.error) throw nt.error;
         edu.notifications = nt.data || [];
+
+        var dc = await sb.from("student_documents").select("*").order("updated_at", { ascending: false }).limit(400);
+        if (dc.error) throw dc.error;
+        edu.docs = dc.data || [];
         edu.course = null;
       } else if (account.userId) {
         var my = await sb.from("student_courses").select("*");
@@ -3286,11 +3292,15 @@
         var mr = await sb.from("course_requests").select("*").order("req_date", { ascending: true });
         if (mr.error) throw mr.error;
         edu.requests = mr.data || [];
+        var myd = await sb.from("student_documents").select("*");
+        if (myd.error) throw myd.error;
+        edu.docs = myd.data || [];
         edu.students = [];
         edu.notifications = [];
       } else {
         edu.course = null;
         edu.students = [];
+        edu.docs = [];
         edu.requests = [];
         edu.notifications = [];
       }
@@ -3331,8 +3341,8 @@
     var desc = $("#eduDesc");
     if (desc) {
       desc.textContent = state.isAdmin && account.userId
-        ? "신청 알림 확인 · 교육생 성취표 · 휴무일 관리."
-        : "내 과정성취표와 수업 신청을 한곳에서.";
+        ? "신청 알림 · 제출 서류 · 교육생 성취표 · 휴무일 관리."
+        : "과정성취표 · 수업 전 서류 · 수업 신청을 한곳에서.";
     }
 
     if (!useCloud()) {
@@ -3380,7 +3390,7 @@
 
   // ---------- 강사 화면 ----------
   function eduAdminHtml() {
-    return eduNotificationsHtml() + eduStudentManagerHtml() + eduClosuresHtml();
+    return eduNotificationsHtml() + eduDocsOverviewHtml() + eduStudentManagerHtml() + eduClosuresHtml();
   }
 
   function eduRequestById(id) {
@@ -3404,19 +3414,24 @@
     var list = edu.notifications || [];
     var unread = list.filter(function (n) { return !n.is_read; }).length;
     var items = list.map(function (n) {
-      var req = n.request_id ? eduRequestById(n.request_id) : null;
+      var isDoc = n.kind === "document" || !!n.doc_id;
+      var req = !isDoc && n.request_id ? eduRequestById(n.request_id) : null;
       var status = req ? req.status : "";
-      var actions = '<button type="button" class="edu-nbtn is-ok" data-edu-act="noti-confirm" data-id="' + esc(n.id) + '"'
-        + (!req || status === "confirmed" ? ' disabled' : '') + '>확정</button>'
-        + '<button type="button" class="edu-nbtn is-no" data-edu-act="noti-reject" data-id="' + esc(n.id) + '"'
-        + (!req || status === "rejected" ? ' disabled' : '') + '>반려</button>'
+      var actions = (isDoc
+          ? '<button type="button" class="edu-nbtn is-view" data-edu-act="open-doc-noti" data-id="' + esc(n.doc_id || "") + '"'
+            + (n.doc_id ? '' : ' disabled') + '>서류 보기</button>'
+          : '<button type="button" class="edu-nbtn is-ok" data-edu-act="noti-confirm" data-id="' + esc(n.id) + '"'
+            + (!req || status === "confirmed" ? ' disabled' : '') + '>확정</button>'
+            + '<button type="button" class="edu-nbtn is-no" data-edu-act="noti-reject" data-id="' + esc(n.id) + '"'
+            + (!req || status === "rejected" ? ' disabled' : '') + '>반려</button>')
         + '<button type="button" class="edu-nbtn" data-edu-act="noti-read" data-id="' + esc(n.id) + '"'
         + (n.is_read ? ' disabled' : '') + '>확인</button>'
         + '<button type="button" class="edu-nbtn is-del" data-edu-act="noti-delete" data-id="' + esc(n.id) + '">삭제</button>';
-      return '<li class="edu-noti' + (n.is_read ? ' is-read' : '') + '">'
+      return '<li class="edu-noti' + (n.is_read ? ' is-read' : '') + (isDoc ? ' is-doc' : '') + '">'
         + '<div class="edu-noti-top">'
         + '<span class="edu-noti-dot" aria-hidden="true"></span>'
         + '<strong>' + esc(n.title) + '</strong>'
+        + (isDoc ? '<span class="edu-chip is-doc">서류</span>' : '')
         + (req ? eduExtraBadges(req) : '')
         + (status ? eduStatusChip(status) : '')
         + '</div>'
@@ -3435,7 +3450,7 @@
       + '</div>'
       + (items
         ? '<ul class="edu-noti-list">' + items + '</ul>'
-        : '<p class="edu-empty">신청 알림이 없어요.</p>')
+        : '<p class="edu-empty">새 알림이 없어요.</p>')
       + '</div>';
   }
 
@@ -3589,6 +3604,7 @@
       + '</label>'
       + '</div>'
       + eduPoolBarHtml(s, true)
+      + eduStudentDocsHtml(s)
       + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span id="eduProgressText">' + pct + '% · ' + done + '/' + total + '</span></div>'
       + '<div id="eduChecklist">' + groups + '</div>'
       + '<div class="edu-notes-compact">'
@@ -3642,11 +3658,900 @@
       + '</div>';
   }
 
+  // =========================================================
+  //  수업 전 서류 — 면책동의서 · 의료진술서 (v1.6.0)
+  //  · 교육생: 교육 탭에서 직접 작성·서명·저장
+  //  · 강사: 알림함 · 교육생 카드에서 제출본 열람 · 인쇄
+  // =========================================================
+  var DOC_INSTRUCTOR = "김병선";
+  var DOC_SHOP = "선데이 프리다이빙";
+  var DOC_ORDERS = ["waiver", "medical"];
+  var DOC_META = {
+    waiver: {
+      label: "면책동의서",
+      full: "AIDA 책임면제 및 위험부담 동의서",
+      ver: "V1.1.0KR",
+      foot: "AIDA 책임면제 및 위험부담 동의서 - ©AIDA INTERNATIONAL 2019 - 한국어판 V1.1.0KR 2019년 2월"
+    },
+    medical: {
+      label: "의료진술서",
+      full: "AIDA 의료진술서",
+      ver: "V2.2.0KR",
+      foot: "AIDA 의료진술서 - ©AIDA INTERNATIONAL 2019 - 한국어판 V2.2.0KR 2019년 6월"
+    }
+  };
+
+  var DOC_MED_QS = [
+    { n: 1, title: "약물", body: "정기적으로 복용하는 일반의약품 또는 의사 처방 의약품.", detail: true },
+    { n: 2, title: "정신과 감정 상태", body: "정신 분열증, 편집증, 히스테리성 발작 등을 포함(이에 국한되지 않음)한 현재 앓고 있는 정신 장애나 기분 장애 또는 이에 해당하는 병력.", detail: true },
+    { n: 3, title: "신경 상태", body: "발작장애, 뇌졸중, 뇌수술, 반복적인 의식 상실 또는 졸도, 심한 편두통 또는 뇌혈관 동맥류를 포함(이에 국한되지 않음)한 모든 병력.", detail: true },
+    { n: 4, title: "심장혈관 상태", body: "특히 심장 마비, 심장 수술, 불규칙적인 심장 박동, 심박 제거, 제어 불가능한 높은 혈압 등을 포함(이에 국한되지 않음).", detail: true },
+    { n: 5, title: "폐 상태", body: "특히 천식, 자연기흉, 부상으로 인한 기흉, 폐의 낭종 또는 기포, 폐 조직의 심한 손상, 폐기종 또는 호흡을 방해하는 모든 폐 문제에 관한 병력을 포함(이에 국한되지 않음).", detail: true },
+    { n: 6, title: "귀, 코, 목 상태", body: "부비강이나 비강에 발생한 종양, 용종, 낭종 등, 부비강과 관련된 대수술, 만성 부비강염, 영구적 고막 천공, 고막 파열 병력, 고막 내 영구적 튜브 삽입, 심한 난청 또는 한쪽(또는 양쪽) 청력 상실, 귀에 관련된 대수술 등을 포함(이에 국한되지 않음).", detail: true },
+    { n: 7, title: "눈 상태", body: "심한 근시, 망막박리, 눈 수술 등을 포함(이에 국한되지 않음).", detail: true },
+    { n: 8, title: "당뇨병", body: "1형 당뇨병(인슐린 의존) 또는 제어를 위해 인슐린이나 경구투여 약물이 요구되는 2형 당뇨병. \"부정성당뇨병\" 또는 저혈당증(저혈당 반응), 고혈당증(케톤증을 동반한 극단적 고혈당)의 증상을 발현시키는 불안정한 모든 형태의 당뇨병 또는 이와 관련된 신장 질환, 안구 질환, 심장 질환 또는 혈관 질환.", detail: true },
+    { n: 9, title: "프리다이빙/스쿠버 다이빙 이력", body: "이전의 다이빙 사고, 심각한 의식상실, 감압병, 내이 감압, 역폐색, 폐압착, 분홍색 거품을 동반한 모든 폐압착, 폐출혈에 관한 병력(전력) 등을 포함(이에 국한되지 않음).", detail: true },
+    { n: 10, title: "일반 의료적 문제", body: "수중환경에서 당신의 안전에 영향을 줄 수 있거나 신체적 또는 정신적 스트레스로 당신의 판단에 영향을 줄 수 있는 그리나 위에 언급되지 않은 모든 신체 그리고/또는 정신적 상태.", detail: true },
+    { n: 11, title: "임신", body: "당신이 현재 임신 중인 경우.", detail: false }
+  ];
+
+  function docQ(n) {
+    for (var i = 0; i < DOC_MED_QS.length; i++) if (DOC_MED_QS[i].n === n) return DOC_MED_QS[i];
+    return null;
+  }
+
+  function docWaiverParas() {
+    return [
+      "본인(참여자 이름) {name} 은(는) 프리다이빙 활동이 중상이나 사망을 야기할 수 있는 위험성을 내재한다는 것을 본 문서를 통해 인지하고 있음을 확인합니다. 그럼에도 본인은 {shop} 와(과) 함께 프리다이빙 활동에 참여하기를 결정합니다.",
+      "본인은 담당강사 {instructor} 도, AIDA 인터내셔널도, 혹은 이들 각각의 종업원, 간부, 대리인, 계약자, 양수인(이하 ‘면책 당사자’로 칭함)도, AIDA 인터내셔널과의 프리다이빙 활동에 관한 본인의 참여로 인해서나, 수동적이든지 능동적이든지 면책당사자들을 포함하여, 어떤 당사자의 태만으로 인해서 본인, 본인의 가족, 재산, 상속인 또는 양수인에게 발생할 수 있는 모든 부상, 사망, 또는 기타 피해에 대해서 어떤 식으로든 법적 책임 또는 의무를 지지 않음을 이해하며 이에 동의합니다.",
+      "본인의 프리다이빙 활동 참여를 허용하는 AIDA 인터내셔널에 대한 응답으로, 본인은 {shop} 와 프리다이빙을 하는 동안 본인이 겪을 수 있는, 예측 가능한 예측 불가능한, 모든 위험에 대해 본인이 직접 책임질 것을 이로써 약속합니다.",
+      "본인은 정신적으로나 육체적으로 프리다이빙을 하기에 적합한 상태이며, 음주 또는 프리다이빙에서 금지하는 약물의 영향하에 있지 않다는 사실을 진술합니다. 본인은 AIDA 의료진술서 작성결과에 따라, 필요한 경우, 의사와 상담하여 프리다이빙 활동에 참여할 수 있도록 승인받았음을 확인합니다.",
+      "또한 본인은 본 책임면제에 대해 서명할 수 있는 법적으로 적합한 나이이며 법적 자격이 있음을 선언합니다. 본인은 본 문서의 조건이 단순한 서술이 아니라 계약이며, 본인의 본 문서에 대한 서명이 자유의사에 따른 행위이며 이로써 본인의 법적 권리포기에 동의한다는 사실을 이해합니다. 나아가 본인은 만약 본 동의서의 어떤 조항이 집행될 수 없거나 무효인 경우에도 그 조항은 본 동의서로부터 분리되어야 함에 동의합니다. 이후 본 동의서의 나머지 내용은 상기 집행될 수 없는 조항이 애초부터 본 동의서에 포함되지 않았던 것처럼 해석합니다.",
+      "본인은 본 문서가 원본인 AIDA LIABILITY AND ASSUMPTION OF RISK V1.1.으로부터 번역되었음을 인지하였으며, 원본을 직접 확인하였음을 보증합니다."
+    ];
+  }
+
+  function docMedParas() {
+    return [
+      "프리다이빙은 당신의 부상 위험을 높일 수 있는 물속이라는 특정한 환경에서 이행되는 격렬한 활동입니다. 당신의 신체 상태에 따라 이러한 위험은 확연히 증가할 수 있습니다. 이와같은 신체적 상태가 다른 격렬한 활동 또는 운동에서도 안전 요소에 해당되지 않을 것 입니다. 그러므로 AIDA는 당신이 이러한 상태를 파악할 수 있도록 다음과 같은 질문서를 사용합니다. 무호흡 다이빙에 참여하기 전 이러한 상태를 확인하지 않은 경우 미래에 당신의 건강, 당신의 안전 그리고 함께 다이빙 할지도 모르는 어떤 사람의 안전을 위태롭게 할 수 있습니다.",
+      "이 의료 질문서는 프리다이빙에 참여하기 전 당신이 의사에게 검진을 받아야 하는지를 알아보는 데 목적을 두고 있습니다. 질문에 ‘예’라고 대답한다고 반드시 프리다이빙에 부적격하다는 것을 의미하지는 않습니다. 긍정적 답변은 프리다이빙을 하는 동안 당신의 안전에 영향을 미칠지도 모르는 이전부터 앓던 질병이 존재하므로 당신이 프리다이빙 활동에 참여하기 전에 반드시 의사와 상담을 해야 함을 의미합니다. 만약 하나라도 ‘예’ 칸에 ‘V’ 표시를 했다면 프리다이빙에 적합하지 않은 참여자의 의학적 상태를 발견하지 않았다는 의견을 표명하기 위해 의료 진술서 하단부에 담당 의사가 직접 서명을 해야합니다.",
+      "당신의 과거 또는 현재 병력에 따라 다음 질문에 대하여 ‘예’ 또는 ‘아니오’ 칸에 ‘V’ 표시하여 답하십시오. 만약 확실하지 않은 경우 ‘예’ 칸에 체크 하십시오."
+    ];
+  }
+
+  function docFillText(key) {
+    var f = edu.doc && edu.doc.form ? edu.doc.form : {};
+    if (key === "shop") return DOC_SHOP;
+    if (key === "instructor") return DOC_INSTRUCTOR;
+    return String(f.name || "").trim();
+  }
+
+  function docTplHtml(tpl) {
+    var parts = String(tpl).split(/(\{name\}|\{shop\}|\{instructor\})/);
+    return parts.map(function (p) {
+      if (p === "{name}") {
+        var v = docFillText("name");
+        return '<b class="dc-fill' + (v ? '' : ' is-empty') + '" data-doc-fill="name">' + esc(v || "참여자 성명") + '</b>';
+      }
+      if (p === "{shop}") return '<b class="dc-fill is-fixed">' + esc(DOC_SHOP) + '</b>';
+      if (p === "{instructor}") return '<b class="dc-fill is-fixed">' + esc(DOC_INSTRUCTOR) + '</b>';
+      return esc(p);
+    }).join("");
+  }
+
+  // ---------- 서류 데이터 ----------
+  function docOwn(type) {
+    var list = edu.docs || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].doc_type === type) return list[i];
+    }
+    return null;
+  }
+
+  function docOfUser(student, type) {
+    var list = edu.docs || [];
+    var uid = student && student.user_id ? String(student.user_id) : "";
+    var mail = student && student.email ? String(student.email).toLowerCase() : "";
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].doc_type !== type) continue;
+      if (uid && String(list[i].user_id) === uid) return list[i];
+      if (!uid && mail && String(list[i].email || "").toLowerCase() === mail) return list[i];
+    }
+    return null;
+  }
+
+  function docSuggestedName(type) {
+    var own = docOwn(type);
+    if (own && own.student_name) return own.student_name;
+    var otherType = type === "waiver" ? "medical" : "waiver";
+    var other = docOwn(otherType);
+    if (other && other.student_name) return other.student_name;
+    var saved = lsGet("sfd.docName", "");
+    if (typeof saved === "string" && saved) return saved;
+    if (edu.course && edu.course.student_name) return edu.course.student_name;
+    if (prefs && prefs.nickname) return String(prefs.nickname);
+    if (account.email) return String(account.email).split("@")[0];
+    return "";
+  }
+
+  function docSuggestedBirth() {
+    var med = docOwn("medical");
+    if (med && med.payload && med.payload.birth) return String(med.payload.birth);
+    var saved = lsGet("sfd.docBirth", "");
+    return typeof saved === "string" ? saved : "";
+  }
+
+  function docBlankForm(type) {
+    return {
+      name: docSuggestedName(type),
+      birth: docSuggestedBirth(),
+      date: todayKey(),
+      agree: false,
+      answers: {},
+      details: {}
+    };
+  }
+
+  function docFormFromDoc(d) {
+    var p = (d && d.payload) || {};
+    return {
+      name: d.student_name || "",
+      birth: p.birth || "",
+      date: d.signed_date || todayKey(),
+      agree: !!p.agree,
+      answers: p.answers && typeof p.answers === "object" ? p.answers : {},
+      details: p.details && typeof p.details === "object" ? p.details : {}
+    };
+  }
+
+  function docYesCount(answers) {
+    var n = 0;
+    DOC_MED_QS.forEach(function (q) { if (answers && answers[q.n] === "yes") n += 1; });
+    return n;
+  }
+
+  function docFilled(d) {
+    return !!(d && d.signature_data);
+  }
+
+  // ---------- 서류 화면 열기 / 닫기 ----------
+  function docScreenEl() { return $("#docScreen"); }
+
+  function docIsOpen() { return !!(edu.doc && edu.doc.open); }
+
+  function docOpen(type, doc, mode) {
+    var meta = DOC_META[type] || DOC_META.waiver;
+    edu.doc = {
+      open: true,
+      type: type,
+      mode: mode === "view" ? "view" : "edit",
+      doc: doc || docOwn(type) || null,
+      form: doc ? docFormFromDoc(doc) : docFormFromDoc(docOwn(type) || null),
+      dirty: false,
+      saving: false,
+      error: "",
+      guardianOpen: false
+    };
+    if (edu.doc.mode === "edit" && !doc && !docOwn(type)) {
+      edu.doc.form = docBlankForm(type);
+    }
+    var scr = docScreenEl();
+    if (!scr) return;
+    scr.hidden = false;
+    document.body.classList.add("is-locked");
+    docRender();
+    setTimeout(function () { docMountPads(); }, 30);
+  }
+
+  function docClose() {
+    var scr = docScreenEl();
+    if (!scr || !edu.doc) return;
+    if (edu.doc.mode === "edit" && edu.doc.dirty) {
+      if (!window.confirm("저장하지 않은 내용이 있어요. 그냥 닫을까요?")) return;
+    }
+    scr.hidden = true;
+    document.body.classList.remove("is-locked");
+    edu.doc = null;
+    var printer = $("#docPrint");
+    if (printer) printer.innerHTML = "";
+  }
+
+  function docSwitchMode(mode) {
+    if (!edu.doc) return;
+    edu.doc.mode = mode;
+    edu.doc.dirty = false;
+    if (mode === "view") docRender();
+    setTimeout(function () { docMountPads(); }, 30);
+  }
+
+  function docRender() {
+    var st = edu.doc;
+    var scr = docScreenEl();
+    if (!st || !scr) return;
+    var meta = DOC_META[st.type];
+    var saved = st.doc;
+    $("#docScreenTitle").textContent = meta.label;
+    $("#docScreenSub").textContent = meta.full + " · " + meta.ver;
+    var stateEl = $("#docScreenState");
+    if (st.mode === "view" && saved) {
+      stateEl.textContent = "서명 완료 · " + docFmtDate(saved.signed_date);
+      stateEl.classList.add("is-done");
+    } else {
+      stateEl.textContent = saved ? "수정 중" : "작성 중";
+      stateEl.classList.remove("is-done");
+    }
+    var body = $("#docScreenBody");
+    body.innerHTML = st.mode === "view" ? docViewHtml(saved) : docEditorHtml();
+    var foot = $("#docScreenFoot");
+    var printBtn = '<button type="button" class="btn-ghost btn-small" data-doc-act="print">인쇄 · PDF</button>';
+    if (st.mode === "view") {
+      foot.innerHTML = printBtn
+        + (state.isAdmin ? '' : '<button type="button" class="btn-primary btn-small" data-doc-act="edit">수정하기</button>');
+    } else {
+      foot.innerHTML = (saved ? printBtn : '')
+        + '<button type="button" class="btn-primary btn-small" data-doc-act="save" id="docSaveBtn">'
+        + (st.saving ? "저장 중…" : "저장하고 강사에게 제출") + '</button>';
+    }
+  }
+
+  function docFmtDate(key) {
+    if (!key) return "";
+    var d = keyToDate(String(key).slice(0, 10));
+    if (isNaN(d.getTime())) return String(key);
+    return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+  }
+
+  // ---------- 작성 화면 ----------
+  function docEditorHtml() {
+    var st = edu.doc;
+    var type = st.type;
+    var f = st.form;
+    var saved = st.doc;
+    var meta = DOC_META[type];
+    var head = '<div class="dc-card">'
+      + '<div class="dc-head">'
+      + '<span class="dc-badge">AIDA ' + esc(meta.ver) + '</span>'
+      + '<span class="dc-mini">담당 강사 <b>' + esc(DOC_INSTRUCTOR) + '</b> · <b>' + esc(DOC_SHOP) + '</b></span>'
+      + '</div>'
+      + '<label class="dc-label" for="docNameInput">참여자 성명</label>'
+      + '<input class="field dc-name-input" id="docNameInput" type="text" maxlength="30" autocomplete="name" '
+      + 'placeholder="예: 김병선" value="' + esc(f.name) + '" data-doc-input="name">'
+      + '<p class="dc-mini">한 서류에 적은 성명은 다른 서류에도 그대로 쓰여요.</p>'
+      + (type === "medical"
+        ? '<div class="dc-row"><label class="dc-field" for="docBirthInput"><span>생년월일</span>'
+          + '<input class="field" id="docBirthInput" type="date" value="' + esc(f.birth) + '" data-doc-input="birth"></label>'
+          + '<label class="dc-field" for="docDateInput"><span>작성 날짜</span>'
+          + '<input class="field" id="docDateInput" type="date" value="' + esc(f.date) + '" data-doc-input="date"></label></div>'
+        : '<div class="dc-row"><label class="dc-field" for="docDateInput"><span>서명 날짜</span>'
+          + '<input class="field" id="docDateInput" type="date" value="' + esc(f.date) + '" data-doc-input="date"></label></div>')
+      + '</div>';
+
+    var text = type === "waiver" ? docWaiverTextHtml() : docMedicalTextHtml();
+
+    var sign = docSignBlockHtml(type, saved);
+
+    var agree = '<label class="dc-agree"><input type="checkbox" id="docAgreeInput" data-doc-input="agree"'
+      + (f.agree ? ' checked' : '') + '>'
+      + '<span>본인은 위 내용을 모두 읽고 이해했으며, 이에 동의하고 서명합니다.</span></label>';
+
+    var err = '<p class="acc-err dc-err" id="docErr"' + (st.error ? '' : ' hidden') + '>' + esc(st.error || '') + '</p>';
+
+    return head + text + sign + agree + err
+      + '<p class="dc-mini dc-version">' + esc(meta.foot) + '</p>';
+  }
+
+  function docWaiverTextHtml() {
+    var paras = docWaiverParas().map(function (t) {
+      return '<p class="dc-p">' + docTplHtml(t) + '</p>';
+    }).join("");
+    return '<div class="dc-card dc-doc">'
+      + '<p class="dc-receiver">수신: AIDA 인터내셔널과 AIDA 담당 강사</p>'
+      + '<h3 class="dc-doc-title">AIDA 책임면제 및 위험부담 동의서</h3>'
+      + paras
+      + '</div>';
+  }
+
+  function docMedicalTextHtml() {
+    var paras = docMedParas().map(function (t) { return '<p class="dc-p">' + esc(t) + '</p>'; }).join("");
+    var yes = docYesCount(edu.doc.form.answers);
+    var rows = DOC_MED_QS.map(function (q) {
+      return docQuestionHtml(q, q.n, edu.doc.form.answers[q.n] || "", edu.doc.form.details[q.n] || "");
+    }).join("");
+    return '<div class="dc-card dc-doc">'
+      + '<p class="dc-receiver">중요 - 반드시 읽어주세요!</p>'
+      + '<h3 class="dc-doc-title">AIDA 의료진술서</h3>'
+      + paras
+      + '<div class="dc-q-guide"><span>예</span><span>아니오</span></div>'
+      + '<div class="dc-allno-row"><button type="button" class="btn-ghost btn-tiny" data-doc-act="all-no">모두 ‘아니오’로 체크</button>'
+      + '<span class="dc-mini">문항을 눌러도 예/아니오가 바뀌어요</span></div>'
+      + '<ol class="dc-q-list">' + rows + '</ol>'
+      + '</div>'
+      + '<div class="card dc-card dc-yes-notice" id="docYesNotice"' + (yes ? '' : ' hidden') + '>'
+      + '<strong>의사 확인이 필요해요</strong>'
+      + '<p>‘예’에 답한 문항이 <b id="docYesCount">' + yes + '</b>개 있어요. 수업 전에 의사와 상담하고, 아래 의사 확인란에 의사 선생님의 서명을 받아 강사에게 제출해 주세요.</p>'
+      + '</div>'
+      + docDoctorBoxHtml(Boolean(yes));
+  }
+
+  function docQuestionHtml(q, n, ans, detail) {
+    var on = ans === "yes";
+    return '<li class="dc-q' + (on ? ' is-yes' : '') + '" data-q="' + n + '">'
+      + '<div class="dc-q-head" data-doc-act="toggle-q" data-q="' + n + '">'
+      + '<span class="dc-q-no">' + n + '</span>'
+      + '<div class="dc-q-text"><strong>' + esc(q.title) + '</strong><p>' + esc(q.body) + '</p></div>'
+      + '</div>'
+      + '<div class="dc-q-btns">'
+      + '<button type="button" class="dc-ans is-yes' + (on ? ' is-on' : '') + '" data-doc-act="answer" data-q="' + n + '" data-v="yes" aria-pressed="' + (on ? 'true' : 'false') + '">예</button>'
+      + '<button type="button" class="dc-ans is-no' + (ans === "no" ? ' is-on' : '') + '" data-doc-act="answer" data-q="' + n + '" data-v="no" aria-pressed="' + (ans === "no" ? 'true' : 'false') + '">아니오</button>'
+      + '</div>'
+      + (q.detail && on
+        ? '<div class="dc-detail"><label for="docDetail' + n + '">해당 사항을 적어 주세요</label>'
+          + '<textarea class="field" id="docDetail' + n + '" rows="2" maxlength="300" data-doc-detail="' + n + '" '
+          + 'placeholder="예: 고혈압 약 복용 중">' + esc(detail || "") + '</textarea></div>'
+        : '')
+      + '</li>';
+  }
+
+  function docDoctorBoxHtml(hasYes) {
+    return '<details class="dc-card dc-doctor"' + (hasYes ? ' open' : '') + '>'
+      + '<summary>의사 확인란 (1~11번 중 ‘예’가 있을 때 의사가 작성)</summary>'
+      + '<div class="dc-doctor-body">'
+      + '<p class="dc-p">의사 확인(만약 1페이지에서 ‘예’에 하나라도 체크 한 경우)</p>'
+      + '<p class="dc-check-line">☐ 본인은 상기 참여자에 대해 프리다이빙에 부적합한 의학적 상태가 발견되지 않았음을 확인합니다.</p>'
+      + '<p class="dc-check-line">☐ 본인은 상기 참여자의 프리다이빙 참여를 추천할 수 없습니다.</p>'
+      + '<ul class="dc-doctor-fields">'
+      + '<li><span>프리다이버 성명</span><b>' + esc(docFillText("name") || "—") + '</b></li>'
+      + '<li><span>의사 성명</span><b>—</b></li>'
+      + '<li><span>의사 서명</span><b>—</b></li>'
+      + '<li><span>날짜</span><b>—</b></li>'
+      + '<li><span>의사 전화번호</span><b>—</b></li>'
+      + '<li><span>의사 도장 또는 우편주소</span><b>—</b></li>'
+      + '</ul>'
+      + '<p class="dc-mini">이 칸은 의사 선생님이 직접 적고 서명합니다. 진료 후 확인서를 받아 강사에게 전달해 주세요.</p>'
+      + '<p class="dc-p dc-doctor-foot">상기 본인의 서명은 본인이 해당 지원자의 의료 진술서를 완벽하게 검토하였고 프리다이빙에서 금기시하는 어떠한 항목도 발견하지 못하였음을 증명합니다.</p>'
+      + '</div></details>';
+  }
+
+  function docSignBlockHtml(type, saved) {
+    var hasGuard = !!(saved && saved.guardian_signature_data);
+    return '<div class="dc-card dc-sign">'
+      + '<div class="dc-sign-head"><strong>서명</strong>'
+      + '<button type="button" class="link-btn" data-doc-act="sig-clear">지우기</button></div>'
+      + '<div class="dc-pad"><canvas id="docSigPad" aria-label="손사인 입력"></canvas>'
+      + '<span class="dc-pad-hint" id="docSigHint">손가락으로 서명해 주세요</span></div>'
+      + (saved && saved.signature_data ? '<p class="dc-mini">지난번 서명을 그대로 불러왔어요. 다시 서명하면 새 서명으로 저장돼요.</p>' : '')
+      + '<details class="dc-guardian"' + (hasGuard ? ' open' : '') + ' id="docGuardianBox">'
+      + '<summary>미성년자 보호자 서명 (선택)</summary>'
+      + '<p class="dc-mini">' + esc("*참여자가 만 18세(대한민국 기준 만 19세) 미만 미성년자인 경우 부모 또는 보호자의 서명이 필요합니다.") + '</p>'
+      + '<div class="dc-sign-head"><strong>보호자 서명</strong>'
+      + '<button type="button" class="link-btn" data-doc-act="guardian-clear">지우기</button></div>'
+      + '<div class="dc-pad"><canvas id="docGuardianPad" aria-label="보호자 손사인 입력"></canvas>'
+      + '<span class="dc-pad-hint" id="docGuardianHint">보호자 서명</span></div>'
+      + '</details>'
+      + '</div>';
+  }
+
+  // ---------- 열람(강사) 화면 ----------
+  function docViewHtml(d) {
+    if (!d) return '<div class="card dc-card"><p class="edu-empty">저장된 서류가 없어요.</p></div>';
+    var type = d.doc_type;
+    var meta = DOC_META[type];
+    var p = d.payload || {};
+    var f = docFormFromDoc(d);
+    var who = '<div class="dc-card">'
+      + '<div class="dc-head"><span class="dc-badge">AIDA ' + esc(meta.ver) + '</span>'
+      + '<span class="dc-mini">' + esc(timeAgo(d.updated_at || d.created_at)) + ' 저장</span></div>'
+      + '<h3 class="dc-doc-title">' + esc(meta.full) + '</h3>'
+      + '<ul class="dc-view-rows">'
+      + '<li><span>참여자</span><b>' + esc(d.student_name || "—") + '</b></li>'
+      + (type === "medical" ? '<li><span>생년월일</span><b>' + esc(f.birth || "—") + '</b></li>' : '')
+      + '<li><span>서명 날짜</span><b>' + esc(docFmtDate(d.signed_date)) + '</b></li>'
+      + '<li><span>담당 강사 · 센터</span><b>' + esc(DOC_INSTRUCTOR) + ' · ' + esc(DOC_SHOP) + '</b></li>'
+      + '<li><span>이메일</span><b>' + esc(d.email || "—") + '</b></li>'
+      + '</ul></div>';
+
+    var main = type === "medical" ? docMedicalViewHtml(d) : docWaiverViewHtml(d);
+
+    var sigs = '<div class="dc-card"><div class="dc-sign-head"><strong>서명</strong></div>'
+      + '<div class="dc-sig-img">' + (d.signature_data ? '<img src="' + esc(d.signature_data) + '" alt="참여자 서명">' : '<span class="dc-mini">서명 없음</span>') + '</div>'
+      + (d.guardian_signature_data
+        ? '<p class="dc-mini">보호자 서명</p><div class="dc-sig-img is-guard"><img src="' + esc(d.guardian_signature_data) + '" alt="보호자 서명"></div>'
+        : '')
+      + '</div>';
+    return who + main + sigs;
+  }
+
+  function docWaiverViewHtml(d) {
+    var f = docFormFromDoc(d);
+    var paras = docWaiverParas().map(function (t) { return '<p class="dc-p">' + docTplHtml(t) + '</p>'; }).join("");
+    return '<div class="dc-card dc-doc"><h3 class="dc-doc-title">AIDA 책임면제 및 위험부담 동의서</h3>'
+      + paras + '</div>';
+  }
+
+  function docMedicalViewHtml(d) {
+    var f = docFormFromDoc(d);
+    var yes = docYesCount(f.answers);
+    var rows = DOC_MED_QS.map(function (q) {
+      var ans = f.answers[q.n] || "";
+      return '<li class="dc-vq' + (ans === "yes" ? ' is-yes' : '') + '">'
+        + '<div class="dc-vq-top"><span class="dc-q-no">' + q.n + '</span>'
+        + '<div class="dc-q-text"><strong>' + esc(q.title) + '</strong><p>' + esc(q.body) + '</p></div>'
+        + '<span class="dc-vq-mark ' + (ans === "yes" ? "is-yes" : (ans === "no" ? "is-no" : "is-none")) + '">'
+        + (ans === "yes" ? "예" : (ans === "no" ? "아니오" : "—")) + '</span></div>'
+        + (ans === "yes" && f.details[q.n] ? '<p class="dc-vq-detail">' + esc(f.details[q.n]) + '</p>' : '')
+        + '</li>';
+    }).join("");
+    return '<div class="dc-card dc-doc">'
+      + '<div class="dc-yes-line ' + (yes ? 'is-yes' : '') + '">'
+      + (yes ? '예 ' + yes + '건 · 의사 확인 필요' : '1~11번 모두 ‘아니오’') + '</div>'
+      + '<ol class="dc-vq-list">' + rows + '</ol>'
+      + '<p class="dc-p dc-assure">본인은 상기 질문에 대하여 정확하고 정직하게 답변하였음을 보증합니다. 본인은 현재 또는 과거의 모든 건강 상태와 관련된 사항을 명확하게 밝히지 않는 부작위에 대해 책임질 것을 동의합니다. 본인은 본 문서가 원본인 AIDA MEDICAL STATEMENT V2.2로부터 번역되었음을 인지하였으며, 원본을 직접 확인하였음을 보증합니다.</p>'
+      + '</div>'
+      + (yes ? '<div class="card dc-card"><p class="dc-p"><b>의사 확인이 필요한 서류예요.</b> 제출된 의사 확인서를 함께 확인해 주세요.</p></div>' : '');
+  }
+
+  // ---------- 서명 패드 ----------
+  function docPadCanvas(sel) { return $(sel); }
+
+  function docMountPads() {
+    if (!edu.doc || edu.doc.mode !== "edit") return;
+    var st = edu.doc;
+    var saved = st.doc;
+    docPadInit($("#docSigPad"), saved && saved.signature_data ? saved.signature_data : "");
+    var gbox = $("#docGuardianBox");
+    if (gbox && gbox.open) {
+      docPadInit($("#docGuardianPad"), saved && saved.guardian_signature_data ? saved.guardian_signature_data : "");
+    }
+  }
+
+  function docPadInit(canvas, dataUrl) {
+    if (!canvas || canvas.dataset.docPad === "1") return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.round(rect.width || canvas.parentNode.clientWidth || 300);
+    var h = Math.round(rect.height || 150);
+    if (w < 40 || h < 40) { setTimeout(function () { docPadInit(canvas, dataUrl); }, 80); return; }
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    canvas.dataset.docPad = "1";
+    canvas.dataset.ink = "0";
+    canvas._docPad = { ctx: ctx, w: w, h: h };
+
+    var drawing = false;
+    var last = null;
+
+    function point(ev) {
+      var r = canvas.getBoundingClientRect();
+      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    }
+    function dot(p) {
+      ctx.beginPath();
+      ctx.fillStyle = "#101318";
+      ctx.arc(p.x, p.y, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    function line(a, b) {
+      ctx.beginPath();
+      ctx.strokeStyle = "#101318";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    function hintOff() {
+      var hint = canvas.parentNode ? canvas.parentNode.querySelector(".dc-pad-hint") : null;
+      if (hint) hint.hidden = true;
+    }
+
+    canvas.addEventListener("pointerdown", function (ev) {
+      if (edu.doc && edu.doc.mode !== "edit") return;
+      ev.preventDefault();
+      try { canvas.setPointerCapture(ev.pointerId); } catch (err) {}
+      drawing = true;
+      last = point(ev);
+      dot(last);
+      canvas.dataset.ink = "1";
+      hintOff();
+      if (edu.doc) edu.doc.dirty = true;
+    });
+    canvas.addEventListener("pointermove", function (ev) {
+      if (!drawing) return;
+      ev.preventDefault();
+      var p = point(ev);
+      line(last, p);
+      last = p;
+    });
+    function stop() { drawing = false; last = null; }
+    canvas.addEventListener("pointerup", stop);
+    canvas.addEventListener("pointercancel", stop);
+    canvas.addEventListener("pointerleave", stop);
+
+    if (dataUrl) docPadDraw(canvas, dataUrl);
+  }
+
+  function docPadDraw(canvas, dataUrl) {
+    var pad = canvas._docPad;
+    if (!pad) return;
+    var img = new Image();
+    img.onload = function () {
+      pad.ctx.fillStyle = "#ffffff";
+      pad.ctx.fillRect(0, 0, pad.w, pad.h);
+      pad.ctx.drawImage(img, 0, 0, pad.w, pad.h);
+      canvas.dataset.ink = "1";
+      var hint = canvas.parentNode ? canvas.parentNode.querySelector(".dc-pad-hint") : null;
+      if (hint) hint.hidden = true;
+    };
+    img.src = dataUrl;
+  }
+
+  function docPadData(sel) {
+    var canvas = $(sel);
+    if (!canvas || canvas.dataset.ink !== "1") return "";
+    try { return canvas.toDataURL("image/png"); } catch (err) { return ""; }
+  }
+
+  function docPadHasInk(sel) {
+    var canvas = $(sel);
+    return !!(canvas && canvas.dataset.ink === "1");
+  }
+
+  function docPadClear(sel, hintText) {
+    var canvas = $(sel);
+    if (!canvas) return;
+    var pad = canvas._docPad;
+    if (pad) {
+      pad.ctx.fillStyle = "#ffffff";
+      pad.ctx.fillRect(0, 0, pad.w, pad.h);
+    }
+    canvas.dataset.ink = "0";
+    var hint = canvas.parentNode ? canvas.parentNode.querySelector(".dc-pad-hint") : null;
+    if (hint) { hint.hidden = false; if (hintText) hint.textContent = hintText; }
+    if (edu.doc) edu.doc.dirty = true;
+  }
+
+  // ---------- 문항 조작 ----------
+  function docRefreshFill() {
+    var v = docFillText("name");
+    $$('[data-doc-fill="name"]').forEach(function (el) {
+      el.textContent = v || "참여자 성명";
+      el.classList.toggle("is-empty", !v);
+    });
+    var docName = $(".dc-doctor-fields"); // 의사 확인란의 프리다이버 성명
+    if (docName) {
+      var first = docName.querySelector("li b");
+      if (first) first.textContent = v || "—";
+    }
+  }
+
+  function docSetAnswer(n, v) {
+    if (!edu.doc || edu.doc.mode !== "edit") return;
+    var f = edu.doc.form;
+    f.answers[n] = v;
+    if (v !== "yes") delete f.details[n];
+    edudocDirty();
+    var li = document.querySelector('.dc-q[data-q="' + n + '"]');
+    var q = docQ(parseInt(n, 10));
+    if (li && q) {
+      var tmp = document.createElement("div");
+      tmp.innerHTML = docQuestionHtml(q, q.n, v, f.details[q.n] || "");
+      li.parentNode.replaceChild(tmp.firstChild, li);
+    }
+    docRefreshYes();
+  }
+
+  function docToggleAnswer(n) {
+    if (!edu.doc || edu.doc.mode !== "edit") return;
+    var f = edu.doc.form;
+    var cur = f.answers[n];
+    docSetAnswer(n, cur === "yes" ? "no" : "yes");
+  }
+
+  function edudocDirty() { if (edu.doc) edu.doc.dirty = true; }
+
+  function docRefreshYes() {
+    var f = edu.doc ? edu.doc.form : null;
+    if (!f) return;
+    var yes = docYesCount(f.answers);
+    var box = $("#docYesNotice");
+    if (box) box.hidden = yes === 0;
+    var cnt = $("#docYesCount");
+    if (cnt) cnt.textContent = String(yes);
+    var docBox = $(".dc-doctor");
+    if (docBox) {
+      if (yes > 0) docBox.setAttribute("open", "");
+    }
+  }
+
+  function docAllNo() {
+    if (!edu.doc || edu.doc.mode !== "edit") return;
+    var f = edu.doc.form;
+    DOC_MED_QS.forEach(function (q) {
+      f.answers[q.n] = "no";
+      delete f.details[q.n];
+    });
+    edudocDirty();
+    var list = $(".dc-q-list");
+    if (list) {
+      list.innerHTML = DOC_MED_QS.map(function (q) {
+        return docQuestionHtml(q, q.n, "no", "");
+      }).join("");
+    }
+    docRefreshYes();
+  }
+
+  // ---------- 저장 ----------
+  function docValidate() {
+    var st = edu.doc;
+    var f = st.form;
+    if (!String(f.name || "").trim()) return "참여자 성명을 입력해 주세요.";
+    if (st.type === "medical") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.birth || ""))) return "생년월일을 입력해 주세요.";
+      for (var i = 0; i < DOC_MED_QS.length; i++) {
+        var q = DOC_MED_QS[i];
+        if (f.answers[q.n] !== "yes" && f.answers[q.n] !== "no") return q.n + "번 문항에 예 또는 아니오로 답해 주세요.";
+      }
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.date || ""))) return "날짜를 확인해 주세요.";
+    if (!f.agree) return "내용을 읽고 동의에 체크해 주세요.";
+    if (!docPadHasInk("#docSigPad")) return "서명란에 손으로 서명해 주세요.";
+    return "";
+  }
+
+  function docShowError(msg) {
+    var el = $("#docErr");
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg || "";
+    if (msg) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  async function docSave() {
+    if (!edu.doc || edu.doc.saving) return;
+    var st = edu.doc;
+    var msg = docValidate();
+    if (msg) { docShowError(msg); toast(msg); return; }
+    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
+    docShowError("");
+    st.saving = true;
+    var btn = $("#docSaveBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+    try {
+      var f = st.form;
+      var payload = {
+        name: String(f.name).trim(),
+        birth: f.birth || "",
+        answers: f.answers,
+        details: f.details,
+        agree: !!f.agree,
+        instructor: DOC_INSTRUCTOR,
+        shop: DOC_SHOP,
+        version: DOC_META[st.type].ver
+      };
+      var res = await sb.rpc("save_student_document", {
+        p_doc_type: st.type,
+        p_student_name: String(f.name).trim(),
+        p_payload: payload,
+        p_signature_data: docPadData("#docSigPad"),
+        p_guardian_signature_data: docPadData("#docGuardianPad"),
+        p_signed_date: f.date
+      });
+      if (res.error) throw res.error;
+      var row = Array.isArray(res.data) ? res.data[0] : res.data;
+      lsSet("sfd.docName", payload.name);
+      if (payload.birth) lsSet("sfd.docBirth", payload.birth);
+      st.saving = false;
+      st.doc = row || null;
+      st.form = docFormFromDoc(st.doc || { payload: payload, student_name: payload.name, signed_date: f.date });
+      st.mode = "view";
+      st.dirty = false;
+      docRender();
+      setTimeout(function () { docMountPads(); }, 30);
+      await eduLoad(true);
+      toast("저장했어요. 강사에게 전달됐어요.");
+    } catch (err) {
+      st.saving = false;
+      docShowError(eduErrorText(err));
+      toast(eduErrorText(err));
+      if (btn) { btn.disabled = false; btn.textContent = "저장하고 강사에게 제출"; }
+    }
+  }
+
+  // ---------- 인쇄 · PDF ----------
+  function docPrint() {
+    var st = edu.doc;
+    if (!st) return;
+    var form = st.form;
+    var sig = st.mode === "edit" ? docPadData("#docSigPad") : ((st.doc && st.doc.signature_data) || "");
+    var gsig = st.mode === "edit" ? docPadData("#docGuardianPad") : ((st.doc && st.doc.guardian_signature_data) || "");
+    var html = st.type === "waiver"
+      ? docWaiverPrintHtml(form, sig, gsig)
+      : docMedicalPrintHtml(form, sig, gsig);
+    var host = $("#docPrint");
+    if (!host) return;
+    host.innerHTML = html;
+    setTimeout(function () { window.print(); }, 120);
+  }
+
+  function docPrintSig(src, label) {
+    return '<div class="dp-sig"><span>' + esc(label) + '</span>'
+      + (src ? '<img src="' + esc(src) + '" alt="서명">' : '<em>서명 없음</em>') + '</div>';
+  }
+
+  function docWaiverPrintHtml(f, sig, gsig) {
+    var paras = docWaiverParas().map(function (t) {
+      var parts = String(t).split(/(\{name\}|\{shop\}|\{instructor\})/);
+      return '<p>' + parts.map(function (p) {
+        if (p === "{name}") return '<b class="dp-fill">' + esc(String(f.name || "").trim()) + '</b>';
+        if (p === "{shop}") return '<b class="dp-fill">' + esc(DOC_SHOP) + '</b>';
+        if (p === "{instructor}") return '<b class="dp-fill">' + esc(DOC_INSTRUCTOR) + '</b>';
+        return esc(p);
+      }).join("") + '</p>';
+    }).join("");
+    return '<div class="dp">'
+      + '<div class="dp-brand">A I D A</div>'
+      + '<h1>AIDA 책임면제 및 위험부담 동의서</h1>'
+      + '<p class="dp-recv">수신: AIDA 인터내셔널과 AIDA 담당 강사</p>'
+      + paras
+      + '<div class="dp-signs">'
+      + docPrintSig(sig, "참여자 서명")
+      + '<div class="dp-line"><span>서명 날짜</span><b>' + esc(docFmtDate(f.date)) + '</b></div>'
+      + (gsig ? docPrintSig(gsig, "참여자의 부모 또는 보호자 서명") : '')
+      + '</div>'
+      + '<p class="dp-foot">' + esc(DOC_META.waiver.foot) + '</p>'
+      + '</div>';
+  }
+
+  function docMedicalPrintHtml(f, sig, gsig) {
+    var yes = docYesCount(f.answers);
+    var rows = DOC_MED_QS.map(function (q) {
+      var ans = f.answers[q.n] || "";
+      return '<tr class="' + (ans === "yes" ? 'dp-yes' : '') + '">'
+        + '<td class="dp-num">' + q.n + '</td>'
+        + '<td class="dp-q"><b>' + esc(q.title) + '</b> : ' + esc(q.body)
+        + (ans === "yes" && q.detail && f.details[q.n] ? '<div class="dp-detail">→ ' + esc(f.details[q.n]) + '</div>' : '')
+        + '</td>'
+        + '<td class="dp-mark">' + (ans === "yes" ? "○" : "") + '</td>'
+        + '<td class="dp-mark">' + (ans === "no" ? "○" : "") + '</td>'
+        + '</tr>';
+    }).join("");
+    var doctor = '<div class="dp-doctor">'
+      + '<p class="dp-doctor-title">의사 확인(만약 1페이지에서 “예”에 하나라도 체크 한 경우)</p>'
+      + '<p>☐ 본인은 상기 참여자에 대해 프리다이빙에 부적합한 의학적 상태가 발견되지 않았음을 확인합니다.</p>'
+      + '<p>☐ 본인은 상기 참여자의 프리다이빙 참여를 추천할 수 없습니다.</p>'
+      + '<div class="dp-line"><span>프리다이버 성명</span><b>' + esc(String(f.name || "").trim()) + '</b></div>'
+      + '<div class="dp-line"><span>의사 성명</span><b></b></div>'
+      + '<div class="dp-line"><span>의사 서명</span><b></b></div>'
+      + '<div class="dp-line"><span>날짜</span><b></b></div>'
+      + '<div class="dp-line"><span>의사 전화번호</span><b></b></div>'
+      + '<div class="dp-line"><span>의사 도장 또는 우편주소</span><b></b></div>'
+      + '<p class="dp-doctor-foot">상기 본인의 서명은 본인이 해당 지원자의 의료 진술서를 완벽하게 검토하였고 프리다이빙에서 금기시하는 어떠한 항목도 발견하지 못하였음을 증명합니다.</p>'
+      + '</div>';
+    return '<div class="dp">'
+      + '<div class="dp-brand">A I D A</div>'
+      + '<h1>AIDA 의료진술서</h1>'
+      + '<p class="dp-recv">중요 - 반드시 읽어주세요!</p>'
+      + docMedParas().map(function (t) { return '<p>' + esc(t) + '</p>'; }).join("")
+      + '<p class="dp-name">프리다이버 성명 : <b class="dp-fill">' + esc(String(f.name || "").trim()) + '</b></p>'
+      + '<table class="dp-table"><thead><tr><th></th><th></th><th class="dp-mark">예</th><th class="dp-mark">아니오</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table>'
+      + '<p>' + esc("본인은 상기 질문에 대하여 정확하고 정직하게 답변하였음을 보증합니다. 본인은 현재 또는 과거의 모든 건강 상태와 관련된 사항을 명확하게 밝히지 않는 부작위에 대해 책임질 것을 동의합니다. 본인은 본 문서가 원본인 AIDA MEDICAL STATEMENT V2.2로부터 번역되었음을 인지하였으며, 원본을 직접 확인하였음을 보증합니다.") + '</p>'
+      + '<div class="dp-signs">'
+      + docPrintSig(sig, "참여자 서명")
+      + '<div class="dp-line"><span>생년월일</span><b>' + esc(f.birth || "") + '</b></div>'
+      + '<div class="dp-line"><span>날짜</span><b>' + esc(docFmtDate(f.date)) + '</b></div>'
+      + (gsig ? docPrintSig(gsig, "부모 또는 보호자 서명") : '')
+      + '</div>'
+      + (yes > 0 ? doctor : '')
+      + '<p class="dp-foot">' + esc(DOC_META.medical.foot) + '</p>'
+      + '</div>';
+  }
+
+  // ---------- 교육 탭 안의 서류 카드 ----------
+  function docStatusChip(d) {
+    if (docFilled(d)) return '<span class="edu-chip is-ok">완료</span>';
+    return '<span class="edu-chip is-wait">미제출</span>';
+  }
+
+  function eduDocsCardHtml() {
+    if (!account.userId) return "";
+    var rows = DOC_ORDERS.map(function (t) {
+      var meta = DOC_META[t];
+      var d = docOwn(t);
+      var done = docFilled(d);
+      var yesCount = t === "medical" && d ? docYesCount((d.payload || {}).answers) : 0;
+      return '<li class="edu-doc-row">'
+        + '<div class="edu-doc-what">'
+        + '<strong>' + esc(meta.label) + (done && yesCount ? ' <em class="edu-doc-yes">예 ' + yesCount + '</em>' : '') + '</strong>'
+        + '<span class="edu-mini">' + esc(meta.full) + ' ' + esc(meta.ver)
+        + (done ? ' · ' + esc(docFmtDate(d.signed_date)) + ' 서명' : '') + '</span>'
+        + '</div>'
+        + '<div class="edu-doc-act">'
+        + docStatusChip(d)
+        + '<button type="button" class="btn-ghost btn-tiny" data-edu-act="open-doc" data-type="' + t + '">'
+        + (done ? '보기' : '작성') + '</button>'
+        + '</div></li>';
+    }).join("");
+    var allDone = DOC_ORDERS.every(function (t) { return docFilled(docOwn(t)); });
+    return '<div class="card edu-card" id="eduDocsCard">'
+      + '<div class="card-head edu-card-head"><h2><svg class="edu-head-icon"><use href="#i-doc"/></svg>수업 전 서류</h2>'
+      + (allDone ? '<span class="edu-chip is-ok">제출 완료</span>' : '<span class="edu-chip is-wait">작성 필요</span>')
+      + '</div>'
+      + '<p class="edu-card-sub">AIDA 수업 전에 필요한 <b>면책동의서</b>와 <b>의료진술서</b>를 앱에서 바로 쓰고 서명하세요. 저장하면 담당 강사에게 전달됩니다.</p>'
+      + '<ul class="edu-doc-list">' + rows + '</ul>'
+      + '</div>';
+  }
+
+  // 강사 — 제출 현황 (접어 두기)
+  function eduDocsOverviewHtml() {
+    var students = edu.students || [];
+    if (!students.length) return "";
+    var doneCount = students.filter(function (s) {
+      return docFilled(docOfUser(s, "waiver")) || docFilled(docOfUser(s, "medical"));
+    }).length;
+    var rows = students.map(function (s) {
+      var w = docOfUser(s, "waiver");
+      var m = docOfUser(s, "medical");
+      var yes = m ? docYesCount((m.payload || {}).answers) : 0;
+      var on = s.id === edu.studentId;
+      return '<li class="edu-doc-stat' + (on ? ' is-active' : '') + '">'
+        + '<button type="button" class="edu-doc-stat-main" data-edu-act="pick-student" data-id="' + esc(s.id) + '">'
+        + '<span class="edu-doc-stat-name">' + esc(s.student_name || s.email) + '</span>'
+        + '<span class="edu-mini">' + esc(s.level || "AIDA2") + '</span>'
+        + '</button>'
+        + '<span class="edu-doc-stat-chips">'
+        + '<span class="edu-tiny-chip' + (docFilled(w) ? ' is-on' : '') + '">면책 ' + (docFilled(w) ? '완료' : '미제출') + '</span>'
+        + '<span class="edu-tiny-chip' + (docFilled(m) ? ' is-on' : '') + '">의료 ' + (docFilled(m) ? '완료' : '미제출') + '</span>'
+        + (yes ? '<span class="edu-tiny-chip is-alert">예 ' + yes + '</span>' : '')
+        + '</span>'
+        + '</li>';
+    }).join("");
+    return '<div class="card edu-card" id="eduDocStats">'
+      + '<div class="card-head edu-card-head"><h2><svg class="edu-head-icon"><use href="#i-doc"/></svg>서류 제출 현황</h2>'
+      + '<span class="edu-mini">' + doneCount + '/' + students.length + '명 제출</span></div>'
+      + '<details class="edu-doc-stats"><summary>교육생별 서류 보기</summary>'
+      + '<ul class="edu-doc-stat-list">' + rows + '</ul>'
+      + '</details></div>';
+  }
+
+  // 강사 — 교육생 카드 안의 제출 서류
+  function eduStudentDocsHtml(s) {
+    var rows = DOC_ORDERS.map(function (t) {
+      var d = docOfUser(s, t);
+      var done = docFilled(d);
+      var yes = t === "medical" && d ? docYesCount((d.payload || {}).answers) : 0;
+      return '<div class="edu-doc-line">'
+        + '<div class="edu-doc-what"><strong>' + esc(DOC_META[t].label) + '</strong>'
+        + '<span class="edu-mini">' + (done ? esc(docFmtDate(d.signed_date)) + ' 서명' + (yes ? ' · 예 ' + yes : '') : '아직 제출하지 않았어요') + '</span></div>'
+        + (done
+          ? '<button type="button" class="btn-ghost btn-tiny" data-edu-act="admin-open-doc" data-doc-id="' + esc(d.id) + '">보기</button>'
+          : '<span class="edu-chip is-wait">미제출</span>')
+        + '</div>';
+    }).join("");
+    return '<div class="edu-doc-block">'
+      + '<div class="edu-pool-head"><span class="edu-pool-title">수업 전 서류</span>'
+      + '<span class="edu-mini">' + DOC_ORDERS.filter(function (t) { return docFilled(docOfUser(s, t)); }).length + '/2 제출</span></div>'
+      + rows
+      + '</div>';
+  }
+
+  function docFindById(id) {
+    var list = edu.docs || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+
   // ---------- 교육생 화면 ----------
   function eduStudentHtml() {
-    if (!edu.course) return eduOnboardingHtml();
+    if (!edu.course) return eduOnboardingHtml() + eduDocsCardHtml();
     var level = edu.course.level || "AIDA2";
-    return eduMyCourseHtml(edu.course) + eduMyChecklistHtml(edu.course) + eduRequestFormHtml(level) + eduMyRequestsHtml();
+    return eduMyCourseHtml(edu.course) + eduDocsCardHtml() + eduMyChecklistHtml(edu.course)
+      + eduRequestFormHtml(level) + eduMyRequestsHtml();
   }
 
   function eduOnboardingHtml() {
@@ -4346,7 +5251,7 @@
         n.is_read = true;
         await eduLoad(true);
       } else if (act === "noti-delete") {
-        if (!window.confirm("이 알림을 알림함에서 지울까요?\n\n신청 내역은 그대로 남습니다.")) return;
+        if (!window.confirm("이 알림을 알림함에서 지울까요?\n\n신청 내역과 제출 서류는 그대로 남습니다.")) return;
         var res3 = await sb.rpc("admin_delete_notification", { p_id: id });
         if (res3.error) throw res3.error;
         await eduLoad(true);
@@ -4401,6 +5306,24 @@
     var act = el.getAttribute("data-edu-act");
     if (act === "login") { openAccountSheet("signin"); return; }
     if (act === "reload") { edu.loaded = false; eduLoad(true); return; }
+    if (act === "open-doc") {
+      var openType = el.getAttribute("data-type");
+      var ownDoc = docOwn(openType);
+      docOpen(openType, ownDoc || null, ownDoc ? "view" : "edit");
+      return;
+    }
+    if (act === "admin-open-doc") {
+      var adminDoc = docFindById(el.getAttribute("data-doc-id"));
+      if (adminDoc) docOpen(adminDoc.doc_type, adminDoc, "view");
+      else toast("서류를 찾지 못했어요. 새로고침해 주세요.");
+      return;
+    }
+    if (act === "open-doc-noti") {
+      var notiDoc = docFindById(el.getAttribute("data-id"));
+      if (notiDoc) docOpen(notiDoc.doc_type, notiDoc, "view");
+      else toast("서류를 찾지 못했어요. 새로고침해 주세요.");
+      return;
+    }
     if (act === "pick-student") {
       clearTimeout(edu.saveTimer);
       var pickId = el.getAttribute("data-id");
@@ -4516,6 +5439,63 @@
     body.dataset.eduBound = "1";
     body.addEventListener("click", onEduBodyClick);
     body.addEventListener("change", onEduBodyChange);
+    bindDocScreenEvents();
+  }
+
+  // ---------- 서류 화면 이벤트 ----------
+  function bindDocScreenEvents() {
+    var scr = $("#docScreen");
+    if (!scr || scr.dataset.docBound) return;
+    scr.dataset.docBound = "1";
+    scr.addEventListener("click", onDocScreenClick);
+    scr.addEventListener("input", onDocScreenInput);
+    scr.addEventListener("change", onDocScreenInput);
+    scr.addEventListener("toggle", onDocScreenToggle, true);
+    var closeBtn = $("#docCloseBtn");
+    if (closeBtn) closeBtn.addEventListener("click", docClose);
+  }
+
+  function onDocScreenClick(ev) {
+    var scr = docScreenEl();
+    var el = ev.target.closest ? ev.target.closest("[data-doc-act]") : null;
+    if (!el || !scr || !scr.contains(el)) return;
+    var act = el.getAttribute("data-doc-act");
+    if (act === "save") { docSave(); return; }
+    if (act === "print") { docPrint(); return; }
+    if (act === "edit") { docSwitchMode("edit"); return; }
+    if (act === "answer") { docSetAnswer(el.getAttribute("data-q"), el.getAttribute("data-v")); return; }
+    if (act === "toggle-q") { docToggleAnswer(el.getAttribute("data-q")); return; }
+    if (act === "all-no") { docAllNo(); return; }
+    if (act === "sig-clear") { docPadClear("#docSigPad", "손가락으로 서명해 주세요"); return; }
+    if (act === "guardian-clear") { docPadClear("#docGuardianPad", "보호자 서명"); return; }
+  }
+
+  function onDocScreenInput(ev) {
+    var st = edu.doc;
+    if (!st || st.mode !== "edit") return;
+    var t = ev.target;
+    if (!t || !t.getAttribute) return;
+    var key = t.getAttribute("data-doc-input");
+    if (key === "name") {
+      st.form.name = t.value;
+      st.dirty = true;
+      docRefreshFill();
+      return;
+    }
+    if (key === "birth") { st.form.birth = t.value; st.dirty = true; return; }
+    if (key === "date") { st.form.date = t.value; st.dirty = true; return; }
+    if (key === "agree") { st.form.agree = !!t.checked; st.dirty = true; return; }
+    var qn = t.getAttribute("data-doc-detail");
+    if (qn) { st.form.details[qn] = t.value; st.dirty = true; }
+  }
+
+  function onDocScreenToggle(ev) {
+    var t = ev.target;
+    if (!t || t.id !== "docGuardianBox" || !t.open || !edu.doc) return;
+    var canvas = $("#docGuardianPad");
+    if (!canvas || canvas.dataset.docPad === "1") return;
+    var saved = edu.doc.doc;
+    docPadInit(canvas, saved && saved.guardian_signature_data ? saved.guardian_signature_data : "");
   }
 
   // ---------- 탭 ----------
