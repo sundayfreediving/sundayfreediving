@@ -3883,6 +3883,7 @@
     }
     var body = $("#docScreenBody");
     body.innerHTML = st.mode === "view" ? docViewHtml(saved) : docEditorHtml();
+    body.scrollTop = 0;
     var foot = $("#docScreenFoot");
     var printBtn = '<button type="button" class="btn-ghost btn-small" data-doc-act="print">인쇄 · PDF</button>';
     if (st.mode === "view") {
@@ -4168,6 +4169,7 @@
       canvas.dataset.ink = "1";
       hintOff();
       if (edu.doc) edu.doc.dirty = true;
+      docClearError();
     });
     canvas.addEventListener("pointermove", function (ev) {
       if (!drawing) return;
@@ -4244,6 +4246,7 @@
     f.answers[n] = v;
     if (v !== "yes") delete f.details[n];
     edudocDirty();
+    docClearError();
     var li = document.querySelector('.dc-q[data-q="' + n + '"]');
     var q = docQ(parseInt(n, 10));
     if (li && q) {
@@ -4281,6 +4284,7 @@
   function docAllNo() {
     if (!edu.doc || edu.doc.mode !== "edit") return;
     var f = edu.doc.form;
+    docClearError();
     DOC_MED_QS.forEach(function (q) {
       f.answers[q.n] = "no";
       delete f.details[q.n];
@@ -4311,6 +4315,12 @@
     if (!f.agree) return "내용을 읽고 동의에 체크해 주세요.";
     if (!docPadHasInk("#docSigPad")) return "서명란에 손으로 서명해 주세요.";
     return "";
+  }
+
+  function docClearError() {
+    if (edu.doc) edu.doc.error = "";
+    var el = $("#docErr");
+    if (el) { el.hidden = true; el.textContent = ""; }
   }
 
   function docShowError(msg) {
@@ -5495,6 +5505,7 @@
     var t = ev.target;
     if (!t || !t.getAttribute) return;
     var key = t.getAttribute("data-doc-input");
+    if (key) docClearError();
     if (key === "name") {
       st.form.name = t.value;
       st.dirty = true;
