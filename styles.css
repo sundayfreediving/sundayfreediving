@@ -5303,6 +5303,10 @@ svg {
 }
 .edu-doc-pill:active { transform: scale(0.97); }
 .edu-doc-pill.is-on { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+.edu-doc-pill.is-wait { border-color: rgba(246, 184, 29, 0.6); background: rgba(246, 184, 29, 0.16); color: #8a6a00; }
+@media (prefers-color-scheme: dark) {
+  .edu-doc-pill.is-wait { color: #ffd97a; }
+}
 .edu-doc-pill-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.55; }
 .edu-doc-pill.is-on .edu-doc-pill-dot { opacity: 1; }
 .edu-docs-fold {

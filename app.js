@@ -4633,10 +4633,10 @@
     return '<span class="edu-chip is-wait">미제출</span>';
   }
 
-  // 서류 접기/펼치기 — 서류를 다 쓰면 접힌 채로, 아직이면 펼친 채로 보여준다 (v1.6.8)
+  // 서류는 기본으로 한 줄만 보여주고, 펼치기를 누르면 자세히 보인다 (v1.6.8)
+  // edu.docsFold = true 이면 펼친 상태 — 다시 그려도 그 상태를 유지한다.
   function eduDocsOpen() {
-    if (edu.docsFold === true || edu.docsFold === false) return edu.docsFold;
-    return !DOC_ORDERS.every(function (t) { return docFilled(docOwn(t)); });
+    return edu.docsFold === true;
   }
 
   function eduDocsCardHtml() {
@@ -4650,7 +4650,7 @@
       var d = docOwn(t);
       var done = docFilled(d);
       var yesCount = t === "medical" && d ? docYesCount((d.payload || {}).answers) : 0;
-      return '<button type="button" class="edu-doc-pill' + (done ? ' is-on' : '') + '"'
+      return '<button type="button" class="edu-doc-pill' + (done ? ' is-on' : ' is-wait') + '"'
         + ' data-edu-act="open-doc" data-type="' + t + '"'
         + ' title="' + esc(DOC_META[t].full + ' ' + DOC_META[t].ver + (done ? ' · ' + docFmtDate(d.signed_date) + ' 서명' : '')) + '">'
         + '<span class="edu-doc-pill-dot" aria-hidden="true"></span>'
