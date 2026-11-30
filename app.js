@@ -4524,6 +4524,8 @@
         });
         edu.docs = [row].concat(kept);
       }
+      // 서류를 다 쓰고 저장하면 교육 탭의 서류 칸은 한 줄로 접어 둔다 (v1.6.8)
+      edu.docsFold = false;
       docRender();
       renderEducation();
       setTimeout(function () { docMountPads(); }, 30);
