@@ -269,6 +269,9 @@
     pb: 150,
     isAdmin: false,
     adminEmail: "",
+    // 강사 모드에서 교육생 화면을 그대로 눌러 보는 미리보기 (v1.6.7)
+    previewAsStudent: false,
+    previewStudentId: "",
     registrations: [],
     history: [],
     logbook: [],
@@ -340,6 +343,10 @@
     state.adminEmail = email;
     if (admin !== state.isAdmin) {
       state.isAdmin = admin;
+      if (!admin) {
+        state.previewAsStudent = false;
+        state.previewStudentId = "";
+      }
       renderScheduleChrome();
       renderPosts();
       renderEducation();
@@ -3164,6 +3171,69 @@
     return !!(useCloud() && sb && state.cloudReady);
   }
 
+  // ---------- 교육생 화면 미리보기 (v1.6.7) ----------
+  // 강사 모드에서 교육생 화면을 그대로 눌러 보되, 저장은 실제 계정에 남기지 않습니다.
+  function isAdminView() {
+    return !!state.isAdmin && !state.previewAsStudent;
+  }
+
+  function eduPreviewOn() {
+    return !!(state.isAdmin && state.previewAsStudent);
+  }
+
+  // 미리보기 대상: 강사 화면에서 고른 교육생 (없거나 지워졌으면 목록 첫 사람)
+  function eduPreviewStudent() {
+    var list = edu.students || [];
+    if (!list.length) return null;
+    for (var i = 0; i < list.length; i += 1) {
+      if (String(list[i].id) === String(state.previewStudentId)) return list[i];
+    }
+    return list[0] || null;
+  }
+
+  function eduPreviewCourse() {
+    return eduPreviewOn() ? eduPreviewStudent() : null;
+  }
+
+  // 그 교육생의 신청만 (미리보기 중에만 쓰는 필터)
+  function eduPreviewRequests() {
+    var s = eduPreviewStudent();
+    if (!s) return [];
+    var uid = s.user_id ? String(s.user_id) : "";
+    var mail = s.email ? String(s.email).toLowerCase() : "";
+    return (edu.requests || []).filter(function (r) {
+      if (uid && r.user_id) return String(r.user_id) === uid;
+      return !!mail && String(r.email || "").toLowerCase() === mail;
+    });
+  }
+
+  // 교육생 화면이 읽는 신청 목록 (미리보기 중에는 그 교육생 것만)
+  function eduStudentRequests() {
+    return eduPreviewOn() ? eduPreviewRequests() : (edu.requests || []);
+  }
+
+  // 미리보기 중 저장 시도 → 안내하고 막기
+  function eduPreviewBlock() {
+    if (!eduPreviewOn()) return false;
+    toast("교육생 화면 미리보기 중이라 저장되지 않아요. 실제 저장은 교육생 계정에서 해요.");
+    return true;
+  }
+
+  function eduEnterPreview() {
+    if (!state.isAdmin) return;
+    if (!state.previewStudentId) state.previewStudentId = edu.studentId || "";
+    state.previewAsStudent = true;
+    renderEducation();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("교육생 화면을 미리 보는 중이에요. 저장은 되지 않아요.");
+  }
+
+  function eduExitPreview() {
+    state.previewAsStudent = false;
+    renderEducation();
+    toast("강사 화면으로 돌아왔어요.");
+  }
+
   function eduFeeInfo(pool, dateKeyValue) {
     var info = POOL_INFO[pool];
     if (!info || !info.fee) {
@@ -3177,7 +3247,7 @@
   }
 
   function eduMyRequests(pool) {
-    return (edu.requests || []).filter(function (r) {
+    return eduStudentRequests().filter(function (r) {
       return (!pool || r.pool === pool) && r.status !== "rejected";
     });
   }
@@ -3336,11 +3406,10 @@
   function renderEducation() {
     var body = $("#eduBody");
     if (!body) return;
-    var chip = $("#eduModeChip");
-    if (chip) chip.hidden = !(account.userId && state.isAdmin);
+    eduRenderPreviewChrome();
     var desc = $("#eduDesc");
     if (desc) {
-      desc.textContent = state.isAdmin && account.userId
+      desc.textContent = state.isAdmin && !state.previewAsStudent
         ? "신청 알림 · 제출 서류 · 교육생 성취표 · 휴무일 관리."
         : "과정성취표 · 수업 전 서류 · 수업 신청을 한곳에서.";
     }
@@ -3360,7 +3429,7 @@
     }
 
     var html = "";
-    if (state.isAdmin) {
+    if (isAdminView()) {
       html = eduAdminHtml();
     } else {
       html = eduStudentHtml();
@@ -3376,6 +3445,42 @@
     requestAnimationFrame(function () {
       if (eduRestoreChipScroll(prevChipScroll) && !edu.chipScroll) eduRevealActiveChip();
     });
+  }
+
+  // 강사 모드 보기/미리보기 버튼과 미리보기 배너 (v1.6.7)
+  function eduRenderPreviewChrome() {
+    var isAdmin = !!(account.userId && state.isAdmin);
+    var on = isAdmin && state.previewAsStudent;
+    var chip = $("#eduModeChip");
+    if (chip) chip.hidden = !isAdmin || on;
+    var btn = $("#eduPreviewBtn");
+    if (btn) btn.hidden = !isAdmin || on;
+    var bar = $("#eduPreviewBar");
+    if (!bar) return;
+    bar.hidden = !on;
+    if (!on) { bar.innerHTML = ""; return; }
+    var s = eduPreviewStudent();
+    var options = (edu.students || []).map(function (st) {
+      return '<option value="' + esc(st.id) + '"'
+        + (s && String(st.id) === String(s.id) ? ' selected' : '') + '>'
+        + esc(st.student_name || st.email || "교육생") + '</option>';
+    }).join("");
+    bar.innerHTML = '<span class="edu-preview-tag"><svg><use href="#i-users"/></svg>교육생 화면 미리보기</span>'
+      + (options
+        ? '<select class="edu-preview-select" id="eduPreviewStudent" aria-label="미리 볼 교육생">'
+          + (s ? '' : '<option value="">교육생 없음</option>') + options + '</select>'
+        : '')
+      + '<button type="button" class="edu-preview-exit" id="eduPreviewExit">강사 화면으로 돌아가기</button>';
+    var sel = $("#eduPreviewStudent");
+    if (sel) {
+      sel.addEventListener("change", function () {
+        state.previewStudentId = sel.value;
+        clearTimeout(edu.saveTimer);
+        renderEducation();
+      });
+    }
+    var exitBtn = $("#eduPreviewExit");
+    if (exitBtn) exitBtn.addEventListener("click", eduExitPreview);
   }
 
   function eduLoginGateHtml() {
@@ -3741,6 +3846,8 @@
 
   // ---------- 서류 데이터 ----------
   function docOwn(type) {
+    // 미리보기 중에는 그 교육생의 서류를 본다.
+    if (eduPreviewOn()) return docOfUser(eduPreviewStudent(), type);
     var list = edu.docs || [];
     for (var i = 0; i < list.length; i++) {
       if (list[i].doc_type === type) return list[i];
@@ -3768,6 +3875,8 @@
     if (other && other.student_name) return other.student_name;
     var saved = lsGet("sfd.docName", "");
     if (typeof saved === "string" && saved) return saved;
+    var pv = eduPreviewCourse();
+    if (pv && pv.student_name) return pv.student_name;
     if (edu.course && edu.course.student_name) return edu.course.student_name;
     if (prefs && prefs.nickname) return String(prefs.nickname);
     if (account.email) return String(account.email).split("@")[0];
@@ -4333,6 +4442,12 @@
 
   async function docSave() {
     if (!edu.doc || edu.doc.saving) return;
+    if (eduPreviewOn()) {
+      var pm = "교육생 화면 미리보기 중이라 저장되지 않아요. 실제 저장은 교육생 계정에서 해요.";
+      docShowError(pm);
+      toast(pm);
+      return;
+    }
     var st = edu.doc;
     var msg = docValidate();
     if (msg) { docShowError(msg); toast(msg); return; }
@@ -4577,9 +4692,10 @@
 
   // ---------- 교육생 화면 ----------
   function eduStudentHtml() {
-    if (!edu.course) return eduOnboardingHtml() + eduDocsCardHtml();
-    var level = edu.course.level || "AIDA2";
-    return eduMyCourseHtml(edu.course) + eduDocsCardHtml() + eduMyChecklistHtml(edu.course)
+    var course = eduPreviewCourse() || edu.course;
+    if (!course) return eduOnboardingHtml() + eduDocsCardHtml();
+    var level = course.level || "AIDA2";
+    return eduMyCourseHtml(course) + eduDocsCardHtml() + eduMyChecklistHtml(course)
       + eduRequestFormHtml(level) + eduMyRequestsHtml();
   }
 
@@ -4825,7 +4941,7 @@
   }
 
   function eduMyRequestsHtml() {
-    var list = (edu.requests || []).slice().sort(function (a, b) {
+    var list = eduStudentRequests().slice().sort(function (a, b) {
       if (a.req_date === b.req_date) return String(a.req_slot).localeCompare(String(b.req_slot));
       return String(a.req_date).localeCompare(String(b.req_date));
     });
@@ -4990,6 +5106,7 @@
       okBtn.addEventListener("click", async function () {
         var agreed = $("#eduAgreeRefund");
         if (agreed && !agreed.checked) { showErr("환불 규정을 확인하고 동의해 주세요."); return; }
+        if (eduPreviewOn()) { showErr("교육생 화면 미리보기 중이라 실제로 신청되지는 않아요."); return; }
         if (!eduNeedSb()) { showErr("클라우드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
         showErr("");
         okBtn.disabled = true;
@@ -5044,6 +5161,7 @@
   }
 
   async function eduCreateCourse() {
+    if (eduPreviewBlock()) return;
     var nameEl = $("#eduOnboardName");
     var name = nameEl ? nameEl.value.trim() : "";
     var picked = document.querySelector('input[name="eduOnboardLevel"]:checked');
@@ -5061,6 +5179,7 @@
   }
 
   function eduChangeLevel() {
+    if (eduPreviewBlock()) return;
     if (!edu.course) return;
     var current = edu.course.level || "AIDA2";
     var next = current === "AIDA2" ? "AIDA3" : current === "AIDA3" ? "AIDA4" : "AIDA2";
@@ -5463,6 +5582,11 @@
   }
 
   function bindEducationEvents() {
+    var previewBtn = $("#eduPreviewBtn");
+    if (previewBtn && !previewBtn.dataset.eduBound) {
+      previewBtn.dataset.eduBound = "1";
+      previewBtn.addEventListener("click", eduEnterPreview);
+    }
     var body = $("#eduBody");
     if (!body || body.dataset.eduBound) return;
     body.dataset.eduBound = "1";
