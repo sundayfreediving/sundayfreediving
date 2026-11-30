@@ -3861,7 +3861,7 @@
     if (!edu.doc) return;
     edu.doc.mode = mode;
     edu.doc.dirty = false;
-    if (mode === "view") docRender();
+    docRender();
     setTimeout(function () { docMountPads(); }, 30);
   }
 
