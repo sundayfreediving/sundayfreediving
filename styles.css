@@ -4638,6 +4638,41 @@ svg {
 .edu-next-sub { font-size: 11px; }
 .edu-next.is-done { border-left-color: rgba(27, 122, 75, 0.55); }
 .edu-next.is-done .edu-next-tag { color: #1b7a4b; }
+.edu-next.is-practice { margin-top: 2px; border-left-color: rgba(79, 145, 105, 0.55); }
+.edu-next.is-practice .edu-next-tag { color: #3f7d58; }
+
+/* 수업 / 자율연습 선택 (v1.7.0) */
+.edu-kind-seg { margin: 2px 0 8px; }
+.edu-kind-seg .seg-btn { height: 34px; font-size: 13px; }
+.edu-kind-seg .seg-btn[disabled] { opacity: 0.42; }
+
+/* 수업 기한 배지 (v1.7.0) */
+.edu-pool-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.edu-due {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.edu-due.is-soon { color: #a3650a; background: rgba(246, 184, 29, 0.16); border-color: rgba(246, 184, 29, 0.42); }
+.edu-due.is-over { color: var(--danger); background: var(--danger-soft); border-color: rgba(217, 83, 79, 0.24); }
+.edu-due.is-done { color: #1b7a4b; background: rgba(46, 168, 104, 0.14); border-color: rgba(46, 168, 104, 0.28); }
+@media (prefers-color-scheme: dark) {
+  .edu-due.is-done { color: #7fe0ac; }
+  .edu-due.is-soon { color: #ffd046; }
+}
 
 .edu-quota-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .edu-quota {
