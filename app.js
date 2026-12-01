@@ -5311,8 +5311,11 @@
       : '';
 
     var warnBox = info.fee
-      ? '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
-        + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>'
+      ? (isPractice
+        ? '<div class="edu-warn-box"><strong>입장료는 3일 전부터 환불이 불가합니다.</strong>'
+          + '<p>3일 전부터는 입장료를 돌려받을 수 없습니다. 자율연습은 정규 회차와 별개로 신청됩니다.</p></div>'
+        : '<div class="edu-warn-box"><strong>입장료는 수업 3일 전부터 환불이 불가합니다.</strong>'
+          + '<p>3일 전부터는 입장료를 돌려받을 수 없고, 취소하면 수업 1회가 차감됩니다.</p></div>')
       : '';
 
     var lessonDisplay = isTheory
