@@ -5017,7 +5017,9 @@
     return '<div class="card edu-card" id="eduRequestCard">'
       + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
       + hint
-      + '<div class="segmented edu-pool-seg" role="tablist" aria-label="수영장 선택">' + seg + '</div>'
+      + (pools.length > 1
+        ? '<div class="segmented edu-pool-seg" role="tablist" aria-label="수영장 선택">' + seg + '</div>'
+        : '')
       + bodyHtml
       + '</div>';
   }
