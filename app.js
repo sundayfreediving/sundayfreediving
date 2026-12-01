@@ -3038,7 +3038,7 @@
     notifications: [],
     closures: [],
     addOpen: false,
-    form: { pool: "", date: "", slot: "", rentalItems: {}, rentalNote: "", carpool: false, poolAuto: true },
+    form: { kind: "수업", pool: "", date: "", slot: "", rentalItems: {}, rentalNote: "", carpool: false, poolAuto: true },
     busy: false,
     poolBusy: false,
     pollTimer: null,
@@ -3154,6 +3154,11 @@
     var k = eduLocalInput(value);
     return k ? k.slice(5).replace(/-/g, ".") : "";
   }
+  // 2026-11-07 → 26.11.07 (스텝처럼 좁은 칸에서 연도까지 보여 줄 때, v1.7.0)
+  function eduShortYearDate(value) {
+    var k = eduLocalInput(value);
+    return k ? k.slice(2).replace(/-/g, ".") : "";
+  }
 
   function eduPoolInnerHtml(entity, editable) {
     var total = eduPoolTotal(entity && entity.level);
@@ -3176,7 +3181,8 @@
     }
     return '<div class="edu-pool-head">'
       + '<span class="edu-pool-title">수영장 수업</span>'
-      + '<span class="edu-pool-count' + (done >= total ? ' is-done' : '') + '">' + eduPoolRemainText(entity) + '</span>'
+      + '<span class="edu-pool-meta">' + eduDeadlineChipHtml(entity)
+      + (done >= total ? '' : '<span class="edu-pool-count">' + eduPoolRemainText(entity) + '</span>') + '</span>'
       + '</div>'
       + '<div class="edu-pool-chips">' + chips.join("") + '</div>'
       + (editable ? '<p class="edu-pool-hint">회차를 누르면 바로 저장됩니다.</p>' : '');
@@ -3194,9 +3200,10 @@
         + '<span class="edu-applied-none">아직 신청한 수업이 없어요</span></div>';
     }
     var items = list.map(function (r) {
+      var practice = eduKindOf(r) === EDU_KIND_PRACTICE;
       var when = r.pool === "이론"
         ? (r.req_date ? '이론 ' + esc(eduDotMonthDay(r.req_date)) : '이론')
-        : esc(eduPoolShortName(r.pool)) + ' ' + esc(eduDotMonthDay(r.req_date)) + ' ' + esc(r.req_slot || '');
+        : (practice ? '자율연습 ' : '') + esc(eduPoolShortName(r.pool)) + ' ' + esc(eduDotMonthDay(r.req_date)) + ' ' + esc(r.req_slot || '');
       var state = r.status === "confirmed" ? 'is-ok' : (r.status === "rejected" ? 'is-no' : 'is-wait');
       var stateText = r.status === "confirmed" ? '확정' : (r.status === "rejected" ? '반려' : '대기');
       var extra = [];
@@ -3225,7 +3232,7 @@
     steps.push('<li class="edu-step' + (theoryOn ? ' is-done' : ' is-next') + '">'
       + '<span class="edu-step-mark">' + (theoryOn ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
       + '<span class="edu-step-name">이론</span>'
-      + '<span class="edu-step-sub">' + (theoryOn ? esc(eduDotMonthDay(entity.theory_at) || '완료') : '다음') + '</span></li>');
+      + '<span class="edu-step-sub">' + (theoryOn ? esc(eduShortYearDate(entity.theory_at)) : '다음') + '</span></li>');
     for (var n = 1; n <= total; n += 1) {
       var on = list.indexOf(n) >= 0;
       var isNext = theoryOn && !on && !next.complete && next.n === n;
@@ -3237,7 +3244,9 @@
 
     return '<div class="card edu-card" id="eduPoolCard">'
       + '<div class="card-head edu-card-head"><h2>수영장 수업 회차</h2>'
-      + '<span class="edu-pool-count' + (next.complete ? ' is-done' : '') + '">' + esc(eduPoolRemainText(entity)) + '</span></div>'
+      + '<span class="edu-pool-meta">' + eduDeadlineChipHtml(entity)
+      + (next.complete ? '' : '<span class="edu-pool-count">' + esc(eduPoolRemainText(entity)) + '</span>')
+      + '</span></div>'
       + '<ol class="edu-steps">' + steps.join("") + '</ol>'
       + eduAppliedLineHtml()
       + '</div>';
@@ -3355,6 +3364,9 @@
   function eduEnterPreview() {
     if (!state.isAdmin) return;
     if (!state.previewStudentId) state.previewStudentId = edu.studentId || "";
+    edu.form.kind = EDU_KIND_LESSON;
+    edu.form.poolAuto = true;
+    edu.form.slot = "";
     state.previewAsStudent = true;
     renderEducation();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3363,8 +3375,49 @@
 
   function eduExitPreview() {
     state.previewAsStudent = false;
+    edu.form.kind = EDU_KIND_LESSON;
+    edu.form.poolAuto = true;
+    edu.form.slot = "";
     renderEducation();
     toast("강사 화면으로 돌아왔어요.");
+  }
+
+  // ---------- 수업 / 자율연습 (v1.7.0) ----------
+  //  · 같은 수업 신청란에서 '수업'(정규 회차)과 '자율연습'을 골라 신청한다.
+  //  · 자율연습은 회차를 차감하지 않고 잠실·딥스테이션의 빈 시간대로 신청한다.
+  var EDU_KIND_LESSON = "수업";
+  var EDU_KIND_PRACTICE = "자율연습";
+  var EDU_PRACTICE_POOLS = ["잠실", "딥스테이션"];   // 자율연습 장소 (요금·회차는 정규 수업과 같다)
+
+  function eduKindOf(r) {
+    return r && r.request_kind === EDU_KIND_PRACTICE ? EDU_KIND_PRACTICE : EDU_KIND_LESSON;
+  }
+
+  function eduKind() {
+    return edu.form.kind === EDU_KIND_PRACTICE ? EDU_KIND_PRACTICE : EDU_KIND_LESSON;
+  }
+
+  // 수업 기한 — 이론 시작일(없으면 과정을 만든 날)로부터 1년 (v1.7.0)
+  function eduDeadline(entity) {
+    var start = eduCourseStartKey(entity);
+    if (!start) return null;
+    var d = keyToDate(start);
+    if (isNaN(d.getTime())) return null;
+    var due = new Date(d.getFullYear() + 1, d.getMonth(), d.getDate());
+    var days = Math.round((due.getTime() - startOfToday().getTime()) / 86400000);
+    return { start: start, due: dateKey(due), days: days };
+  }
+
+  // 회차 카드 상단 배지 — 이수 완료 / 기한 만료 / 기한 ~27.11.07 · D-341
+  function eduDeadlineChipHtml(entity) {
+    var total = eduPoolTotal(entity && entity.level);
+    if (eduPoolList(entity).length >= total) return '<span class="edu-due is-done">이수 완료</span>';
+    var dl = eduDeadline(entity);
+    if (!dl) return "";
+    var short = dl.due.slice(2).replace(/-/g, ".");
+    if (dl.days < 0) return '<span class="edu-due is-over">기한 만료 ' + esc(short) + '</span>';
+    return '<span class="edu-due' + (dl.days <= 30 ? ' is-soon' : '') + '">기한 ~' + esc(short)
+      + ' · ' + (dl.days === 0 ? '오늘 마감' : 'D-' + dl.days) + '</span>';
   }
 
   function eduFeeInfo(pool, dateKeyValue) {
@@ -3381,7 +3434,14 @@
 
   function eduMyRequests(pool) {
     return eduStudentRequests().filter(function (r) {
-      return (!pool || r.pool === pool) && r.status !== "rejected";
+      return (!pool || r.pool === pool) && r.status !== "rejected" && eduKindOf(r) === EDU_KIND_LESSON;
+    });
+  }
+
+  // 자율연습 신청 — 정규 회차와 따로 센다
+  function eduMyPracticeRequests() {
+    return eduStudentRequests().filter(function (r) {
+      return r.status !== "rejected" && eduKindOf(r) === EDU_KIND_PRACTICE;
     });
   }
 
@@ -3540,12 +3600,6 @@
     var body = $("#eduBody");
     if (!body) return;
     eduRenderPreviewChrome();
-    var desc = $("#eduDesc");
-    if (desc) {
-      desc.textContent = state.isAdmin && !state.previewAsStudent
-        ? "신청 알림 · 제출 서류 · 교육생 성취표 · 휴무일 관리."
-        : "과정성취표 · 수업 전 서류 · 수업 신청을 한곳에서.";
-    }
 
     if (!useCloud()) {
       body.innerHTML = '<div class="card edu-card"><p class="edu-empty">교육 기능은 클라우드(Supabase)에 연결된 상태에서 쓸 수 있어요.</p></div>';
@@ -3608,6 +3662,7 @@
     if (sel) {
       sel.addEventListener("change", function () {
         state.previewStudentId = sel.value;
+        edu.form.kind = EDU_KIND_LESSON;
         edu.form.poolAuto = true;
         edu.form.slot = "";
         clearTimeout(edu.saveTimer);
@@ -4948,37 +5003,46 @@
     var plan = eduPlan(level);
     var next = eduNextRound(course);
     var theoryPending = !(course && course.theory_done);
-    var pools = plan.quota.filter(function (q) {
+    var lessonPools = plan.quota.filter(function (q) {
       if (q.pool === "이론" && course && course.theory_done) return false;   // 이론을 마쳤으면 이론 신청은 숨김
       return eduPoolQuotaLeft(level, course, q.pool) > 0;
     }).map(function (q) { return q.pool; });
+    var lessonOpen = !next.complete && lessonPools.length > 0;
 
-    // 수영장 회차를 다 마쳤으면 신청란 대신 안내만 (v1.6.9)
+    // 수업 / 자율연습 — 정규 회차를 다 마쳤거나 다 신청했으면 자율연습으로 연다 (v1.7.0)
+    if (edu.form.kind !== EDU_KIND_PRACTICE) edu.form.kind = EDU_KIND_LESSON;
+    if (!lessonOpen) edu.form.kind = EDU_KIND_PRACTICE;
+    var isPractice = edu.form.kind === EDU_KIND_PRACTICE;
+    var pools = isPractice ? EDU_PRACTICE_POOLS.slice() : lessonPools;
+
+    // 정규 회차가 막혔을 때 그 이유를 위에 한 줄로 남긴다 (신청란은 자율연습으로 계속 연다)
+    var notice = "";
     if (next.complete) {
-      return '<div class="card edu-card">'
-        + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
-        + '<div class="edu-next is-done"><span class="edu-next-tag">완료</span>'
-        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong></div>'
-        + '<p class="edu-note">트레이닝·자율연습은 「수업일정」 탭에서 신청할 수 있어요.</p></div>';
-    }
-    if (!pools.length) {
-      return '<div class="card edu-card">'
-        + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
-        + '<p class="edu-empty">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p></div>';
+      notice = '<div class="edu-next is-done"><span class="edu-next-tag">완료</span>'
+        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong></div>';
+    } else if (!lessonPools.length) {
+      notice = '<p class="edu-note">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p>';
     }
 
     // 이론을 마치면 회차 순서에 맞는 다음 수업을 미리 골라 둔다 (v1.6.9)
-    var suggested = (theoryPending && pools.indexOf("이론") >= 0)
-      ? "이론"
-      : (next.pool && pools.indexOf(next.pool) >= 0 ? next.pool : "");
+    var suggested = isPractice
+      ? ""
+      : ((theoryPending && pools.indexOf("이론") >= 0)
+        ? "이론"
+        : (next.pool && pools.indexOf(next.pool) >= 0 ? next.pool : ""));
     if (edu.form.poolAuto === undefined) edu.form.poolAuto = true;
     if (edu.form.poolAuto && suggested) edu.form.pool = suggested;
+    if (isPractice && edu.form.poolAuto) edu.form.pool = pools[0];
     if (pools.indexOf(edu.form.pool) < 0) edu.form.pool = suggested || pools[0];
     if (!eduValidDate(edu.form.date)) edu.form.date = todayKey();
     var pool = edu.form.pool;
 
     var hint = "";
-    if (suggested === "이론") {
+    if (isPractice) {
+      hint = '<div class="edu-next is-practice"><span class="edu-next-tag">자율연습</span>'
+        + '<strong>회차와 상관없이 신청할 수 있어요</strong>'
+        + '<span class="edu-next-sub">강사 확인 뒤 확정됩니다</span></div>';
+    } else if (suggested === "이론") {
       hint = '<div class="edu-next"><span class="edu-next-tag">먼저</span>'
         + '<strong>이론교육</strong><span class="edu-next-sub">수영장 수업 전에 이론부터 신청해요</span></div>';
     } else if (next.pool) {
@@ -4986,9 +5050,18 @@
         + '<strong>' + next.n + '회차 · ' + esc(next.pool) + '</strong></div>';
     }
 
+    var kindSeg = '<div class="segmented edu-kind-seg" role="tablist" aria-label="신청 종류">'
+      + '<button type="button" class="seg-btn' + (!isPractice ? ' is-active' : '') + '" data-edu-act="pick-kind" data-kind="' + esc(EDU_KIND_LESSON) + '" role="tab" aria-selected="' + (!isPractice) + '"'
+      + (lessonOpen ? '' : ' disabled') + '>' + esc(EDU_KIND_LESSON) + '</button>'
+      + '<button type="button" class="seg-btn' + (isPractice ? ' is-active' : '') + '" data-edu-act="pick-kind" data-kind="' + esc(EDU_KIND_PRACTICE) + '" role="tab" aria-selected="' + isPractice + '">'
+      + esc(EDU_KIND_PRACTICE) + '</button>'
+      + '</div>';
+
     var seg = pools.map(function (p) {
       return '<button type="button" class="seg-btn' + (p === pool ? ' is-active' : '') + '" data-edu-act="pick-pool" data-pool="' + esc(p) + '" role="tab" aria-selected="' + (p === pool) + '">'
-        + esc(p === "딥스테이션" ? "딥스" : p) + '<em class="edu-seg-left">' + eduPoolQuotaLeft(level, course, p) + '</em></button>';
+        + esc(p === "딥스테이션" ? "딥스" : p)
+        + (isPractice ? '' : '<em class="edu-seg-left">' + eduPoolQuotaLeft(level, course, p) + '</em>')
+        + '</button>';
     }).join("");
 
     var isTheory = pool === "이론";
@@ -5015,7 +5088,10 @@
         + (edu.form.slot ? esc(edu.form.slot) + ' 신청하기' : '회차를 골라 주세요') + '</button>';
 
     return '<div class="card edu-card" id="eduRequestCard">'
-      + '<div class="card-head edu-card-head"><h2>수업 신청</h2></div>'
+      + '<div class="card-head edu-card-head"><h2>수업 신청</h2>'
+      + '<span class="edu-mini">' + (isPractice ? esc(EDU_KIND_PRACTICE) : '정규 회차') + '</span></div>'
+      + notice
+      + kindSeg
       + hint
       + (pools.length > 1
         ? '<div class="segmented edu-pool-seg" role="tablist" aria-label="수영장 선택">' + seg + '</div>'
@@ -5151,6 +5227,16 @@
     eduRefreshTotalsOnly();
   }
 
+  function eduPickKind(kind) {
+    var next = kind === EDU_KIND_PRACTICE ? EDU_KIND_PRACTICE : EDU_KIND_LESSON;
+    if (edu.form.kind === next) return;
+    edu.form.kind = next;
+    edu.form.slot = "";
+    edu.form.pool = "";
+    edu.form.poolAuto = true;
+    renderEducation();
+  }
+
   function eduPickPool(pool) {
     edu.form.pool = pool;
     edu.form.slot = "";
@@ -5166,6 +5252,8 @@
   function eduOpenApplySheet() {
     var pool = edu.form.pool;
     var isTheory = pool === "이론";
+    var kind = eduKind();
+    var isPractice = kind === EDU_KIND_PRACTICE;
     var dateKeyValue = isTheory ? (edu.form.theoryDate || todayKey()) : edu.form.date;
     var slot = isTheory ? (edu.form.theoryDate ? "이론 시작" : "날짜 미지정") : edu.form.slot;
 
@@ -5233,7 +5321,7 @@
 
     var html = '<div class="edu-sheet">'
       + '<ul class="edu-sheet-rows">'
-      + '<li><span>수업</span><strong>' + esc(lessonDisplay) + '</strong></li>'
+      + '<li><span>' + (isPractice ? '자율연습' : '수업') + '</span><strong>' + esc(lessonDisplay) + '</strong></li>'
       + '<li><span>과정</span><strong>' + esc((eduPreviewCourse() || edu.course || {}).level || "") + '</strong></li>'
       + feeRows
       + '</ul>'
@@ -5248,7 +5336,7 @@
       + '<button type="button" class="btn-primary" id="eduApplyConfirm">신청 접수</button>'
       + '</div></div>';
 
-    openSheet("수업 신청 확인", html);
+    openSheet(isPractice ? "자율연습 신청 확인" : "수업 신청 확인", html);
     var errEl = $("#eduApplyErr");
     function showErr(m) { if (errEl) { errEl.hidden = !m; errEl.textContent = m || ""; } }
 
@@ -5295,7 +5383,8 @@
             p_entry_fee: entryFee,
             p_rental_fee: rentalSum,
             p_carpool_fee: carpoolFee,
-            p_total_fee: totalFee
+            p_total_fee: totalFee,
+            p_request_kind: kind
           });
           if (res.error) throw res.error;
           closeSheet();
@@ -5305,7 +5394,8 @@
           edu.form.rentalNote = "";
           edu.form.poolAuto = true;
           await eduLoad(true);
-          toast("수업 신청을 접수했어요. 강사 확인 뒤 확정됩니다.");
+          toast(isPractice ? "자율연습 신청을 접수했어요. 강사 확인 뒤 확정됩니다."
+            : "수업 신청을 접수했어요. 강사 확인 뒤 확정됩니다.");
         } catch (err) {
           showErr(eduErrorText(err));
           okBtn.disabled = false;
@@ -5676,6 +5766,7 @@
     if (act === "del-closure") { eduDeleteClosure(el.getAttribute("data-id")); return; }
     if (act === "create-course") { eduCreateCourse(); return; }
     if (act === "change-level") { eduChangeLevel(); return; }
+    if (act === "pick-kind") { eduPickKind(el.getAttribute("data-kind")); return; }
     if (act === "pick-pool") { eduPickPool(el.getAttribute("data-pool")); return; }
     if (act === "pick-slot") { eduPickSlot(el.getAttribute("data-slot")); return; }
     if (act === "apply") { eduOpenApplySheet(); return; }
