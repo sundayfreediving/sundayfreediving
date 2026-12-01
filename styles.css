@@ -4436,14 +4436,44 @@ svg {
 .edu-level-opt em { font-size: 11px; font-style: normal; color: var(--ink-3); line-height: 1.4; }
 .edu-level-opt:has(input:checked) { border-color: var(--teal); background: var(--teal-soft); }
 
-/* 내 과정 */
-.edu-course-line {
+/* 내 과정 — 이름 · 과정명 · 시작일 한 줄 (v1.6.9) */
+.edu-course-head {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-bottom: 10px;
+  justify-content: space-between;
+  gap: 8px;
 }
+.edu-course-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.edu-course-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edu-course-sep { color: var(--ink-3); font-weight: 600; }
+.edu-course-title .edu-level-badge {
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.edu-course-date {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.edu-course-head .link-btn { flex: none; padding-right: 0; }
 .edu-level-badge {
   flex: none;
   padding: 4px 9px;
@@ -4454,6 +4484,161 @@ svg {
   background: linear-gradient(150deg, #ffd046, #f6b81d);
 }
 .edu-course-desc { font-size: 11.5px; color: var(--ink-2); line-height: 1.4; }
+
+/* 수영장 회차 스텝 — 누를 수 있는 버튼이 아니라 진행 흐름으로 (v1.6.9) */
+.edu-steps {
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  margin: 2px 0 0;
+  padding: 0;
+  cursor: default;
+}
+.edu-step {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.edu-step::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+.edu-step:first-child::before { display: none; }
+.edu-step.is-done::before,
+.edu-step.is-done + .edu-step::before { background: var(--teal); }
+.edu-step-mark {
+  position: relative;
+  z-index: 1;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+  color: #fff;
+}
+.edu-step-mark svg { width: 11px; height: 11px; }
+.edu-step.is-done .edu-step-mark {
+  background: var(--teal);
+  box-shadow: none;
+}
+.edu-step.is-next .edu-step-mark {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--teal);
+}
+.edu-step.is-next .edu-step-mark::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+.edu-step-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.edu-step.is-done .edu-step-name { color: var(--ink-2); }
+.edu-step.is-next .edu-step-name { color: var(--teal); }
+.edu-step-sub { font-size: 9.5px; color: var(--ink-3); line-height: 1.2; }
+
+/* 신청 현황 — 회차 카드 안 한 줄 (v1.6.9) */
+.edu-applied {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.edu-applied-label {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+.edu-applied-list {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.edu-applied-list::-webkit-scrollbar { display: none; }
+.edu-applied-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.edu-applied-item i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.edu-applied-item em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.edu-applied-item em.is-wait { color: var(--ink-3); }
+.edu-applied-item em.is-ok { color: #1b7a4b; }
+.edu-applied-item em.is-no { color: var(--danger); }
+@media (prefers-color-scheme: dark) {
+  .edu-applied-item em.is-ok { color: #7fe0ac; }
+}
+.edu-applied-none { font-size: 11px; color: var(--ink-3); }
+
+/* 수업 신청 — 다음 수업 안내 (v1.6.9) */
+.edu-next {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 1px 0 1px 9px;
+  border-left: 2px solid var(--teal);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.edu-next-tag {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--teal);
+  letter-spacing: 0.02em;
+}
+.edu-next strong {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.edu-next-sub { font-size: 11px; }
+.edu-next.is-done { border-left-color: rgba(27, 122, 75, 0.55); }
+.edu-next.is-done .edu-next-tag { color: #1b7a4b; }
+
 .edu-quota-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .edu-quota {
   display: flex;
