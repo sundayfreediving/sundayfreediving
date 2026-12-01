@@ -5072,6 +5072,22 @@ svg {
   color: var(--ink-2);
 }
 .edu-agree input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: var(--teal); }
+
+/* 시트 안 체크박스는 체크 표시가 보이게 (v1.7.0)
+   — .sheet-body input 의 40px·회색 상자 규칙이 체크박스까지 덮어 체크가 안 보이던 문제 */
+.sheet-body input[type="checkbox"] {
+  -webkit-appearance: auto;
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  accent-color: var(--teal);
+  flex: none;
+}
+.sheet-body input[type="checkbox"]:focus { box-shadow: none; }
 .edu-sheet-actions { display: flex; gap: 8px; margin-top: 16px; }
 .edu-sheet-actions .btn-ghost { flex: 0 0 96px; height: 50px; border-radius: 15px; font-size: 14.5px; }
 .edu-sheet-actions .btn-primary { flex: 1; }
