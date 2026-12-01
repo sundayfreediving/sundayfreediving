@@ -3108,6 +3108,22 @@
     return pool || "";
   }
 
+  // 한 수영장에서 이미 쓴 회차 — 마친 회차(앞에서부터)와 신청 건 중 큰 쪽 (v1.6.9)
+  //   · 신청이 처리되고 회차 체크로 넘어가면 둘 다 잡히므로, 겹치면 한 번만 센다.
+  function eduPoolUsedFor(level, entity, pool) {
+    var rounds = eduPoolRoundPools(level);
+    var done = eduPoolList(entity).length;
+    var finished = 0;
+    for (var i = 0; i < done && i < rounds.length; i += 1) {
+      if (rounds[i] === pool) finished += 1;
+    }
+    return Math.max(eduMyRequests(pool).length, finished);
+  }
+
+  function eduPoolQuotaLeft(level, entity, pool) {
+    return Math.max(0, eduQuotaFor(level, pool) - eduPoolUsedFor(level, entity, pool));
+  }
+
   // 다음에 들어야 할 회차 — 완료한 회차 수와 남은 신청 자리를 함께 본다 (v1.6.9)
   //   · 이미 마친 회차는 앞에서부터 채워진 것으로 본다 (강사가 1→2→3 순서로 체크).
   //   · 아직 자리가 남은 첫 회차를 "다음 수업"으로 돌려준다. 모두 마쳤거나 신청이 차면 complete.
@@ -3118,7 +3134,7 @@
     var done = eduPoolList(entity).length;
     for (var i = done; i < total; i += 1) {
       var pool = rounds[i];
-      if (eduMyRequests(pool).length < eduQuotaFor(level, pool)) {
+      if (eduPoolQuotaLeft(level, entity, pool) > 0) {
         return { n: i + 1, total: total, pool: pool, done: false, complete: false };
       }
     }
@@ -4932,7 +4948,10 @@
     var plan = eduPlan(level);
     var next = eduNextRound(course);
     var theoryPending = !(course && course.theory_done);
-    var pools = plan.quota.filter(function (q) { return eduRemaining(level, q.pool) > 0; }).map(function (q) { return q.pool; });
+    var pools = plan.quota.filter(function (q) {
+      if (q.pool === "이론" && course && course.theory_done) return false;   // 이론을 마쳤으면 이론 신청은 숨김
+      return eduPoolQuotaLeft(level, course, q.pool) > 0;
+    }).map(function (q) { return q.pool; });
 
     // 수영장 회차를 다 마쳤으면 신청란 대신 안내만 (v1.6.9)
     if (next.complete) {
@@ -4969,7 +4988,7 @@
 
     var seg = pools.map(function (p) {
       return '<button type="button" class="seg-btn' + (p === pool ? ' is-active' : '') + '" data-edu-act="pick-pool" data-pool="' + esc(p) + '" role="tab" aria-selected="' + (p === pool) + '">'
-        + esc(p === "딥스테이션" ? "딥스" : p) + '<em class="edu-seg-left">' + eduRemaining(level, p) + '</em></button>';
+        + esc(p === "딥스테이션" ? "딥스" : p) + '<em class="edu-seg-left">' + eduPoolQuotaLeft(level, course, p) + '</em></button>';
     }).join("");
 
     var isTheory = pool === "이론";
