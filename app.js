@@ -984,16 +984,27 @@
     refreshScheduleViews();
   }
 
+  // 부팅 때 boot() 과 로그인 동기화가 거의 동시에 부르므로, 이미 받는 중이면 그 요청을 함께 기다린다 (v1.7.1)
+  var regsPromise = null;
+
   async function refreshRegistrations() {
     if (!useCloud() || !sb) {
       state.registrations = [];
       return;
     }
-    var res = await sb.from("schedule_registrations")
-      .select("id,schedule_id,user_id,name,created_at")
-      .order("created_at", { ascending: true });
-    if (res.error) throw res.error;
-    state.registrations = (res.data || []).map(mapRegistration);
+    if (regsPromise) return regsPromise;
+    regsPromise = (async function () {
+      try {
+        var res = await sb.from("schedule_registrations")
+          .select("id,schedule_id,user_id,name,created_at")
+          .order("created_at", { ascending: true });
+        if (res.error) throw res.error;
+        state.registrations = (res.data || []).map(mapRegistration);
+      } finally {
+        regsPromise = null;
+      }
+    })();
+    return regsPromise;
   }
 
   async function refreshPosts() {
