@@ -1,9 +1,10 @@
-/* 선데이프리다이빙 PWA — Service Worker
-   · HTML · JS · CSS 는 항상 네트워크 우선 (새 버전이 바로 반영되도록)
+/* 선데이프리다이빙 PWA — Service Worker (v1.7.1)
+   · 페이지 이동(index.html) 은 항상 네트워크 우선 — 새 버전이 바로 반영되도록
+   · ?v= 가 붙은 버전 관리 에셋(.js · .css)은 캐시 우선 — 재실행·재방문이 즉시 뜨도록
+   · 그 밖의 파일은 캐시 우선 + 뒤에서 조용히 갱신
    · 오프라인일 때만 캐시로 대체
-   · 아이콘·이미지는 캐시 우선
 */
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
 const APP_SHELL = [
@@ -46,11 +47,17 @@ self.addEventListener("activate", function (event) {
   );
 });
 
-// 앱 셸(HTML · JS · CSS · 설정 파일)인지 판별
-function isFreshAsset(url) {
-  const path = url.pathname;
-  if (path.endsWith("/")) return true;
-  return /\.(html|js|css|webmanifest)$/i.test(path);
+// 버전 관리 에셋 (?v= 가 붙은 .js · .css) — 내용이 바뀌면 주소도 바뀌므로 캐시 우선이 안전합니다.
+function isVersionedAsset(url) {
+  return url.searchParams.has("v") && /\.(js|css)$/i.test(url.pathname);
+}
+
+// 페이지 이동 · HTML — 네트워크 우선
+function isNetworkFirst(request, url) {
+  if (request.mode === "navigate") return true;
+  if (url.pathname.endsWith("/")) return true;
+  if (isVersionedAsset(url)) return false;
+  return /\.(html|js|css|webmanifest)$/i.test(url.pathname);
 }
 
 function putInCache(request, response) {
@@ -69,8 +76,22 @@ self.addEventListener("fetch", function (event) {
   // Supabase, CDN 등 외부 요청은 서비스워커가 가로채지 않습니다.
   if (url.origin !== self.location.origin) return;
 
-  // 1) 페이지 이동 · HTML · JS · CSS → 네트워크 우선 (캐시를 거치지 않고 새로 받아옴)
-  if (request.mode === "navigate" || isFreshAsset(url)) {
+  // 1) ?v= 가 붙은 버전 관리 에셋 → 캐시 우선 (있으면 즉시 응답, 없으면 받아서 저장)
+  if (isVersionedAsset(url)) {
+    event.respondWith(
+      caches.match(request).then(function (cached) {
+        if (cached) return cached;
+        return fetch(request).then(function (response) {
+          putInCache(request, response);
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // 2) 페이지 이동 · HTML · JS · CSS → 네트워크 우선 (캐시를 거치지 않고 새로 받아옴)
+  if (isNetworkFirst(request, url)) {
     event.respondWith(
       fetch(request, { cache: "no-store" }).then(function (response) {
         putInCache(request, response);
@@ -93,7 +114,7 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // 2) 아이콘 · 이미지 등 나머지 파일 → 캐시 우선 + 뒤에서 조용히 갱신
+  // 3) 아이콘 · 이미지 등 나머지 파일 → 캐시 우선 + 뒤에서 조용히 갱신
   event.respondWith(
     caches.match(request).then(function (cached) {
       const network = fetch(request).then(function (response) {
