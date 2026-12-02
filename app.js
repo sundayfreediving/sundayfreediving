@@ -782,7 +782,9 @@
     updateAccountPill();
     refreshAccountSheet();
     if (account.userId) {
-      refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
+      // 부팅에서 방금 받아온 신청 목록이 있으면 같은 요청을 한 번 더 보내지 않는다 (v1.7.1)
+      if (state.registrationsAt && Date.now() - state.registrationsAt < 10000) refreshScheduleViews();
+      else refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
     }
     renderEducation();
     if (account.userId) eduLoad(true).catch(function () {});
@@ -1000,6 +1002,7 @@
           .order("created_at", { ascending: true });
         if (res.error) throw res.error;
         state.registrations = (res.data || []).map(mapRegistration);
+        state.registrationsAt = Date.now();
       } finally {
         regsPromise = null;
       }
