@@ -279,6 +279,15 @@ DB에는 `user_state` 테이블이 쓰이고, 로그인한 본인만 자기 행�
 - 회차 카드 오른쪽에 **수업 기한** 배지를 붙였습니다 — 이론 시작일(없으면 과정을 만든 날)로부터 1년: `기한 ~27.11.07 · D-341`, 30일 이하면 노랑, 지나면 `기한 만료`, 회차를 다 마쳤으면 `이수 완료`.
 - 교육 탭 제목 아래 `… 한곳에서.` 부제 문구를 없앴습니다(교육생·강사 화면 공통).
 
+### v1.7.1 — 로딩·폴링 최적화
+
+- **부팅 중복 호출 제거**: `getSession()` 결과를 `onAuthStateChange`의 `INITIAL_SESSION` 이 다시 처리하지 않도록 하고, 같은 세션 서명(사용자 id + access_token)은 두 번 반영하지 않습니다. 관리자 모드 전환 때 두 번 부르던 `eduLoad` 도 한 번만 돕니다.
+- **교육 탭 병렬 로드**: `pool_closures` · `student_courses` · `course_requests` · `admin_notifications` · `student_documents` 다섯 쿼리를 `Promise.all()` 로 동시에 보냅니다(교육생 화면은 4개).
+- **서류 목록 경량화**: 목록은 `id · user_id · email · student_name · doc_type · payload · signed_date · created_at · updated_at` 만 받습니다. 서명 이미지(`signature_data` · `guardian_signature_data`)는 서류를 열거나 인쇄할 때 단건으로 받아 메모리에 두고(`docFullCache`), 목록이 갱신되면 `updated_at` 이 바뀐 항목만 버립니다. 목록 행에는 서명 칼럼이 없으므로 `docFilled()` 는 행 존재를 제출 완료로 봅니다(저장 RPC가 서명을 필수로 받습니다).
+- **초기 로드 워터폴**: `index.html` 에서 Supabase CDN·Supabase URL preconnect/dns-prefetch 를 걸고, Supabase SDK · `config.js` · `app.js` 를 모두 `defer` 로 함께 받습니다(`ensureCloud()` 의 동적 로더는 그대로 호환).
+- **서비스워커**: 버전 `1.7.1`. 페이지 이동·HTML 은 계속 네트워크 우선(`no-store`), `?v=` 가 붙은 `.js` · `.css` 는 캐시 우선(없으면 받아 캐시)으로 바꿔 재실행이 즉시 뜨게 했습니다.
+- **폴링 다시 그리기 생략**: 20초 폴링으로 받은 데이터가 이전 화면과 같으면(데이터 서명 비교) `#eduBody` 를 다시 그리지 않고, 다시 그릴 때도 펼쳐 둔 `<details>` 와 스크롤 위치를 되돌려 놓습니다.
+
 ---
 
 ## 7. 네이티브 iOS 앱으로 확장하기
