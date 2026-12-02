@@ -291,6 +291,9 @@
 
   // ---------- Supabase ----------
   var sb = null;
+  // 마지막으로 반영한 세션 서명 — getSession() 과 onAuthStateChange(INITIAL_SESSION) 가
+  // 같은 세션을 두 번 처리해 부팅 때 API를 중복 호출하던 문제를 막는다 (v1.7.1)
+  var lastSessionSig = null;
 
   function cloudConfigured() {
     return !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
@@ -323,7 +326,11 @@
       return sb.auth.getSession();
     }).then(function (res) {
       applySession(res && res.data ? res.data.session : null);
-      sb.auth.onAuthStateChange(function (event, session) { applySession(session); });
+      sb.auth.onAuthStateChange(function (event, session) {
+        // INITIAL_SESSION 은 바로 위 getSession() 결과로 이미 반영했으므로 건너뜁니다.
+        if (event === "INITIAL_SESSION") return;
+        applySession(session);
+      });
       return true;
     }).catch(function (err) {
       console.warn("[SFD] Supabase 연결 실패:", err);
@@ -337,7 +344,12 @@
   }
 
   function applySession(session) {
-    var email = session && session.user ? String(session.user.email || "") : "";
+    var user = session && session.user ? session.user : null;
+    var sig = user ? (String(user.id) + "|" + String(session.access_token || "")) : "";
+    // 같은 세션이 다시 들어오면(부팅 직후 INITIAL_SESSION · 같은 토큰 재통지) 아무것도 다시 하지 않습니다.
+    if (sig && sig === lastSessionSig) return;
+    lastSessionSig = sig;
+    var email = user ? String(user.email || "") : "";
     // 관리자 계정(sundayfreediving@gmail.com)으로 로그인하면 자동으로 관리자 모드입니다.
     var admin = !!(email && email.toLowerCase() === ADMIN_EMAIL);
     state.adminEmail = email;
@@ -350,9 +362,8 @@
       renderScheduleChrome();
       renderPosts();
       renderEducation();
-      if (account.userId) eduLoad(true).catch(function () {});
+      // 교육 데이터 로드는 아래 handleSessionChange() 끝에서 한 번만 합니다.
     }
-    var user = session && session.user ? session.user : null;
     handleSessionChange(user).catch(function (err) {
       console.warn("[SFD] 세션 동기화 실패", err);
     });
@@ -3045,7 +3056,9 @@
     saveTimer: null,
     saveState: "",
     docsFold: null,
-    doc: null
+    doc: null,
+    // 마지막으로 그린 데이터 서명 — 폴링에서 같으면 다시 그리지 않는다 (v1.7.1)
+    lastRenderSig: ""
   };
 
   function eduPlan(level) { return EDU_PLANS[level] || EDU_PLANS.AIDA2; }
@@ -3509,6 +3522,10 @@
     });
   }
 
+  // 목록에는 서명 이미지(signature_data · guardian_signature_data)처럼 큰 값은 빼고
+  // 화면에 쓰는 가벼운 칼럼만 받는다. 서류는 열거나 인쇄할 때 단건으로 받아온다. (v1.7.1)
+  var DOC_LIST_COLUMNS = "id,user_id,email,student_name,doc_type,payload,signed_date,created_at,updated_at";
+
   // ---------- 불러오기 ----------
   async function eduLoad(force) {
     if (!eduNeedSb()) {
@@ -3522,42 +3539,42 @@
     edu.error = "";
     var editing = eduIsEditing();
     try {
-      var cls = await sb.from("pool_closures").select("id,pool,closed_date,slot,reason").order("closed_date", { ascending: true });
-      if (cls.error) throw cls.error;
-      edu.closures = cls.data || [];
+      var isAdminLoad = !!(account.userId && state.isAdmin);
+      // 쿼리를 한 번에 보내고 함께 기다린다 (직렬 await 로 쌓이던 지연을 없앱니다)
+      var jobs = [
+        sb.from("pool_closures").select("id,pool,closed_date,slot,reason").order("closed_date", { ascending: true })
+      ];
+      if (isAdminLoad) {
+        jobs.push(sb.from("student_courses").select("*").order("student_name", { ascending: true }));
+        jobs.push(sb.from("course_requests").select("*").order("created_at", { ascending: false }).limit(300));
+        jobs.push(sb.from("admin_notifications").select("*").eq("is_deleted", false).order("created_at", { ascending: false }).limit(120));
+        jobs.push(sb.from("student_documents").select(DOC_LIST_COLUMNS).order("updated_at", { ascending: false }).limit(400));
+      } else if (account.userId) {
+        jobs.push(sb.from("student_courses").select("*"));
+        jobs.push(sb.from("course_requests").select("*").order("req_date", { ascending: true }));
+        jobs.push(sb.from("student_documents").select(DOC_LIST_COLUMNS));
+      }
+      var res = await Promise.all(jobs);
+      res.forEach(function (r) { if (r && r.error) throw r.error; });
+      edu.closures = res[0].data || [];
 
-      if (account.userId && state.isAdmin) {
-        var st = await sb.from("student_courses").select("*").order("student_name", { ascending: true });
-        if (st.error) throw st.error;
-        edu.students = st.data || [];
+      if (isAdminLoad) {
+        edu.students = res[1].data || [];
         if (edu.studentId && !edu.students.some(function (s) { return s.id === edu.studentId; })) {
           edu.studentId = "";
           lsSet("sfd.eduStudent", "");
         }
         if (!edu.studentId && edu.students.length) edu.studentId = edu.students[0].id;
-
-        var rq = await sb.from("course_requests").select("*").order("created_at", { ascending: false }).limit(300);
-        if (rq.error) throw rq.error;
-        edu.requests = rq.data || [];
-
-        var nt = await sb.from("admin_notifications").select("*").eq("is_deleted", false).order("created_at", { ascending: false }).limit(120);
-        if (nt.error) throw nt.error;
-        edu.notifications = nt.data || [];
-
-        var dc = await sb.from("student_documents").select("*").order("updated_at", { ascending: false }).limit(400);
-        if (dc.error) throw dc.error;
-        edu.docs = dc.data || [];
+        edu.requests = res[2].data || [];
+        edu.notifications = res[3].data || [];
+        edu.docs = res[4].data || [];
+        docPruneCache(edu.docs);
         edu.course = null;
       } else if (account.userId) {
-        var my = await sb.from("student_courses").select("*");
-        if (my.error) throw my.error;
-        edu.course = (my.data && my.data[0]) || null;
-        var mr = await sb.from("course_requests").select("*").order("req_date", { ascending: true });
-        if (mr.error) throw mr.error;
-        edu.requests = mr.data || [];
-        var myd = await sb.from("student_documents").select("*");
-        if (myd.error) throw myd.error;
-        edu.docs = myd.data || [];
+        edu.course = (res[1].data && res[1].data[0]) || null;
+        edu.requests = res[2].data || [];
+        edu.docs = res[3].data || [];
+        docPruneCache(edu.docs);
         edu.students = [];
         edu.notifications = [];
       } else {
@@ -3573,8 +3590,44 @@
     } finally {
       edu.loading = false;
       edu.loaded = true;
-      if (!(editing && !force)) renderEducation();
+      if (!(editing && !force)) {
+        // 받아온 데이터가 지난번 화면 그대로면 #eduBody 를 다시 그리지 않는다 (20초 폴링 대응)
+        if (force || eduDataSig() !== edu.lastRenderSig) renderEducation({ keepScroll: true });
+      }
     }
+  }
+
+  // 화면에 보이는 값(학생·신청·알림·서류·휴무일·과정)이 바뀌었는지만 싸게 판별하는 서명 (v1.7.1)
+  function eduHashStr(str) {
+    var h = 5381;
+    for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return String(h) + ":" + str.length;
+  }
+
+  function eduDataSig() {
+    var raw = [
+      state.isAdmin ? "A" : "S",
+      state.previewAsStudent ? "P" + (state.previewStudentId || "") : "",
+      account.userId || "",
+      edu.studentId || "",
+      edu.error || "",
+      edu.loaded ? "1" : "0",
+      JSON.stringify(edu.students || []),
+      JSON.stringify(edu.course || null)
+    ];
+    raw.push((edu.requests || []).map(function (r) {
+      return [r.id, r.status, r.req_date, r.req_slot, r.pool, r.request_kind || "", r.confirmed_at || "", r.fee_text || ""].join("~");
+    }).join("|"));
+    raw.push((edu.notifications || []).map(function (n) {
+      return [n.id, n.is_read ? 1 : 0, n.doc_id || "", n.created_at || ""].join("~");
+    }).join("|"));
+    raw.push((edu.docs || []).map(function (d) {
+      return [d.id, d.doc_type, d.updated_at || "", d.signed_date || "", d.student_name || ""].join("~");
+    }).join("|"));
+    raw.push((edu.closures || []).map(function (c) {
+      return [c.id || "", c.pool, c.closed_date, c.slot || "", c.reason || ""].join("~");
+    }).join("|"));
+    return eduHashStr(raw.join("#"));
   }
 
   function eduIsEditing() {
@@ -3596,17 +3649,20 @@
   }
 
   // ---------- 화면 ----------
-  function renderEducation() {
+  // opts.keepScroll — 폴링처럼 데이터만 새로 받아 다시 그릴 때 화면 스크롤 위치를 그대로 둔다 (v1.7.1)
+  function renderEducation(opts) {
     var body = $("#eduBody");
     if (!body) return;
     eduRenderPreviewChrome();
 
     if (!useCloud()) {
       body.innerHTML = '<div class="card edu-card"><p class="edu-empty">교육 기능은 클라우드(Supabase)에 연결된 상태에서 쓸 수 있어요.</p></div>';
+      edu.lastRenderSig = eduDataSig();
       return;
     }
     if (!account.userId) {
       body.innerHTML = eduLoginGateHtml();
+      edu.lastRenderSig = eduDataSig();
       return;
     }
     if (!edu.loaded) {
@@ -3625,13 +3681,53 @@
       html = '<div class="card edu-card edu-error-card"><p class="edu-empty">' + esc(edu.error) + '</p>'
         + '<button type="button" class="btn-ghost btn-small" data-edu-act="reload">다시 불러오기</button></div>' + html;
     }
+    var keepScroll = !!(opts && opts.keepScroll);
     var prevChipScroll = eduReadChipScroll();
+    var prevDetails = eduCaptureDetails();
+    var prevScroll = keepScroll ? eduPageScrollTop() : 0;
     body.innerHTML = html;
     // 칩 줄 스크롤은 다시 그려도 그 자리에 그대로 두고, 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
     eduRestoreChipScroll(prevChipScroll);
+    eduRestoreDetails(prevDetails);
+    edu.lastRenderSig = eduDataSig();
     requestAnimationFrame(function () {
       if (eduRestoreChipScroll(prevChipScroll) && !edu.chipScroll) eduRevealActiveChip();
+      if (prevScroll) window.scrollTo(0, prevScroll);
     });
+  }
+
+  // #eduBody 안에서 펼쳐 둔 <details> 상태 — 다시 그려도 그대로 유지한다 (v1.7.1)
+  function eduCaptureDetails() {
+    var body = $("#eduBody");
+    if (!body || !body.querySelectorAll) return null;
+    var nodes = body.querySelectorAll("details");
+    if (!nodes.length) return null;
+    var out = [];
+    for (var i = 0; i < nodes.length; i++) {
+      out.push({ k: nodes[i].getAttribute("data-edu-key") || "", o: !!nodes[i].open });
+    }
+    return out;
+  }
+
+  function eduRestoreDetails(saved) {
+    if (!saved) return;
+    var body = $("#eduBody");
+    if (!body || !body.querySelectorAll) return;
+    var nodes = body.querySelectorAll("details");
+    if (!nodes.length) return;
+    var byKey = {};
+    saved.forEach(function (s) { if (s.k) byKey[s.k] = s.o; });
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var key = node.getAttribute("data-edu-key") || "";
+      if (key && Object.prototype.hasOwnProperty.call(byKey, key)) node.open = byKey[key];
+      else if (!key && saved[i] && !saved[i].k) node.open = saved[i].o;
+    }
+  }
+
+  function eduPageScrollTop() {
+    var el = document.scrollingElement || document.documentElement;
+    return (window.pageYOffset || (el && el.scrollTop) || 0);
   }
 
   // 강사 모드 보기/미리보기 버튼과 미리보기 배너 (v1.6.7)
@@ -3872,7 +3968,7 @@
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
           + '</label>';
       }).join("");
-      return '<details class="edu-group"' + (idx === 0 ? ' open' : '') + '>'
+      return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
         + '<summary class="edu-group-head"><span>' + esc(g.name) + '</span>'
         + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></summary>'
         + '<div class="edu-group-body">' + rows + '</div></details>';
@@ -4112,7 +4208,10 @@
   }
 
   function docFilled(d) {
-    return !!(d && d.signature_data);
+    if (!d) return false;
+    // 목록은 서명 칼럼을 빼고 받는다. 저장 RPC가 서명을 필수로 받으므로 행이 있으면 제출된 서류다. (v1.7.1)
+    if (typeof d.signature_data === "string") return !!d.signature_data;
+    return true;
   }
 
   // ---------- 서류 화면 열기 / 닫기 ----------
@@ -4142,6 +4241,53 @@
     document.body.classList.add("is-locked");
     docRender();
     setTimeout(function () { docMountPads(); }, 30);
+  }
+
+  // 서류 본문(서명 포함)은 열거나 인쇄할 때만 단건으로 받아 메모리에 둔다 (v1.7.1)
+  var docFullCache = {};
+
+  // 목록이 갱신되면서 바뀐(updated_at 이 다른) 서류는 캐시에서 버린다.
+  function docPruneCache(list) {
+    Object.keys(docFullCache).forEach(function (id) {
+      var hit = (list || []).filter(function (d) { return String(d.id) === id; })[0];
+      var cachedAt = (docFullCache[id] || {}).updated_at || "";
+      if (!hit || String(hit.updated_at || "") !== String(cachedAt)) delete docFullCache[id];
+    });
+  }
+
+  function docHasFull(d) {
+    return !!(d && typeof d.signature_data === "string");
+  }
+
+  async function docFetchFull(d) {
+    if (!d) return null;
+    if (docHasFull(d)) return d;
+    var id = d.id ? String(d.id) : "";
+    if (!id) return d;
+    if (docFullCache[id]) return docFullCache[id];
+    if (!eduNeedSb()) return d;
+    var res = await sb.from("student_documents").select("*").eq("id", id).single();
+    if (res.error) throw res.error;
+    var row = res.data || d;
+    docFullCache[id] = row;
+    // 목록 스냅샷도 채워 둬서 같은 서류를 다시 열 때 또 받지 않게 한다.
+    (edu.docs || []).forEach(function (x, i) { if (String(x.id) === id) edu.docs[i] = row; });
+    return row;
+  }
+
+  // 목록에서 연 서류를 전체 본문으로 받아 연다.
+  async function docOpenLoaded(type, doc, mode) {
+    var target = doc || null;
+    if (target && target.id && !docHasFull(target)) {
+      try {
+        target = await docFetchFull(target);
+      } catch (err) {
+        console.warn("[SFD] 서류 본문 불러오기 실패", err);
+        toast("서류를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+    }
+    docOpen(type, target, mode);
   }
 
   function docClose() {
@@ -4673,6 +4819,7 @@
       if (payload.birth) lsSet("sfd.docBirth", payload.birth);
       st.saving = false;
       st.doc = row || null;
+      if (row && row.id) docFullCache[String(row.id)] = row;
       st.form = docFormFromDoc(st.doc || { payload: payload, student_name: payload.name, signed_date: f.date });
       st.mode = "view";
       st.dirty = false;
@@ -4883,7 +5030,7 @@
     return '<div class="card edu-card" id="eduDocStats">'
       + '<div class="card-head edu-card-head"><h2><svg class="edu-head-icon"><use href="#i-doc"/></svg>서류 제출 현황</h2>'
       + '<span class="edu-mini">' + doneCount + '/' + students.length + '명 제출</span></div>'
-      + '<details class="edu-doc-stats"><summary>교육생별 서류 보기</summary>'
+      + '<details class="edu-doc-stats" data-edu-key="doc-stats"><summary>교육생별 서류 보기</summary>'
       + '<ul class="edu-doc-stat-list">' + rows + '</ul>'
       + '</details></div>';
   }
@@ -4984,7 +5131,7 @@
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
           + '</div>';
       }).join("");
-      return '<details class="edu-group"' + (idx === 0 ? ' open' : '') + '>'
+      return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
         + '<summary class="edu-group-head"><span>' + esc(g.name) + '</span>'
         + '<span class="edu-group-count">' + gdone + '/' + g.items.length + '</span></summary>'
         + '<div class="edu-group-body">' + rows + '</div></details>';
@@ -5714,18 +5861,18 @@
     if (act === "open-doc") {
       var openType = el.getAttribute("data-type");
       var ownDoc = docOwn(openType);
-      docOpen(openType, ownDoc || null, ownDoc ? "view" : "edit");
+      docOpenLoaded(openType, ownDoc || null, ownDoc ? "view" : "edit");
       return;
     }
     if (act === "admin-open-doc") {
       var adminDoc = docFindById(el.getAttribute("data-doc-id"));
-      if (adminDoc) docOpen(adminDoc.doc_type, adminDoc, "view");
+      if (adminDoc) docOpenLoaded(adminDoc.doc_type, adminDoc, "view");
       else toast("서류를 찾지 못했어요. 새로고침해 주세요.");
       return;
     }
     if (act === "open-doc-noti") {
       var notiDoc = docFindById(el.getAttribute("data-id"));
-      if (notiDoc) docOpen(notiDoc.doc_type, notiDoc, "view");
+      if (notiDoc) docOpenLoaded(notiDoc.doc_type, notiDoc, "view");
       else toast("서류를 찾지 못했어요. 새로고침해 주세요.");
       return;
     }
