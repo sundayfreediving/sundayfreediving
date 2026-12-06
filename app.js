@@ -3129,6 +3129,8 @@
     saveState: "",
     // 성취표 체크 날짜 — 강사가 고른 날짜(기본 오늘)와 저장 동시성 플래그 (v1.7.3)
     checkDate: "",
+    // 이번 저장 전에 강사가 직접 누른 항목 — 예전에 체크돼 있던 항목에 오늘 날짜를 소급해 넣지 않기 위해 쓴다
+    touched: {},
     saving: false,
     saveQueued: false,
     saveQueuedManual: false,
@@ -5759,6 +5761,7 @@
   function eduGatherProgress() {
     var s = eduSelectedStudent();
     var prevDates = eduCheckDates(s && s.checklist);
+    var prevChecked = (s && s.checklist) || {};
     var pickDate = eduCheckDateValue();
     var checklist = {};
     var dates = {};
@@ -5766,8 +5769,11 @@
       if (!cb.checked) return;
       var id = cb.getAttribute("data-edu-check");
       checklist[id] = true;
-      // 이미 날짜가 있으면 유지, 처음 체크하는 항목은 고른 날짜(기본 오늘)로 기록
-      dates[id] = prevDates[id] || pickDate;
+      // 이번에 직접 누른 항목이거나, 예전에 날짜와 함께 저장된 날짜가 있으면 그 날짜를 쓴다.
+      // 예전에 체크만 돼 있던 항목은 날짜를 모르므로 비워 둔다(오늘을 소급해 넣지 않음).
+      var wasChecked = !!prevChecked[id] && !Object.prototype.hasOwnProperty.call(edu.touched, id);
+      var d = prevDates[id] || (wasChecked ? "" : pickDate);
+      if (d) dates[id] = d;
     });
     if (Object.keys(dates).length) checklist[EDU_DATES_KEY] = dates;
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
@@ -5912,6 +5918,7 @@
       s.checklist = state.checklist;
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
+      edu.touched = {};
       edu.saveState = "저장됨 · " + eduNowClock();
       if (stateEl) stateEl.textContent = edu.saveState;
       eduPaintCheckDates(state.checklist);
@@ -6119,6 +6126,7 @@
       edu.studentId = pickId;
       edu.addOpen = false;
       edu.checkDate = "";
+      edu.touched = {};
       edu.saveState = "";
       lsSet("sfd.eduStudent", pickId);
       // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
@@ -6198,6 +6206,7 @@
       return;
     }
     if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
+      edu.touched[t.getAttribute("data-edu-check")] = !!t.checked;
       eduUpdateProgressBar();
       eduQueueSave();
       return;
