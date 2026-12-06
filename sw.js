@@ -4,7 +4,7 @@
    · 그 밖의 파일은 캐시 우선 + 뒤에서 조용히 갱신
    · 오프라인일 때만 캐시로 대체
 */
-const VERSION = "1.7.5.1";
+const VERSION = "1.7.5.2";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
 const APP_SHELL = [

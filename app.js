@@ -3129,6 +3129,10 @@
     saveState: "",
     // 저장 버튼을 누르기 전 화면에서 바뀐 내용이 있는지 (v1.7.4 — 자동 저장 없음)
     dirty: false,
+    // 아직 저장하지 않은 수영장 회차·회차 날짜 (v1.7.5)
+    //   폴링이 교육생 목록을 새로 받아와도 사라지지 않도록 학생 객체 밖에 둔다.
+    //   예: { student: "uuid", sessions: [1, 2], dates: { 1: "2026-12-06" } }
+    poolDraft: null,
     // 성취표 체크 날짜 — 강사가 고른 날짜(기본 오늘)와 저장 동시성 플래그 (v1.7.3)
     checkDate: "",
     // 이번 저장 전에 강사가 직접 누른 항목 — 예전에 체크돼 있던 항목에 오늘 날짜를 소급해 넣지 않기 위해 쓴다
@@ -3177,7 +3181,7 @@
 
   function eduPoolList(entity) {
     var total = eduPoolTotal(entity && entity.level);
-    return eduPoolSessions(entity).filter(function (n) { return n <= total; });
+    return eduPoolView(entity).sessions.filter(function (n) { return n <= total; });
   }
 
   // 회차별 완료 날짜 (v1.7.5) — checklist 전용 키 `_pool_session_dates`
@@ -3199,8 +3203,15 @@
     return out;
   }
 
-  function eduPoolDate(entity, n) {
-    return eduPoolDates(entity && entity.checklist)[n] || "";
+  // 화면에 보여 줄 회차·회차 날짜 — 강사가 아직 저장하지 않은 변경(draft)이 있으면 그것을 먼저 본다 (v1.7.5)
+  function eduPoolView(entity) {
+    var d = edu.poolDraft;
+    var saved = { sessions: eduPoolSessions(entity), dates: eduPoolDates(entity && entity.checklist) };
+    if (!d || eduPreviewOn()) return saved;
+    if (!entity || String(d.student) !== String(entity.id)) return saved;
+    var dates = {};
+    Object.keys(d.dates || {}).forEach(function (k) { dates[k] = d.dates[k]; });
+    return { sessions: (d.sessions || []).slice(), dates: dates };
   }
 
   // 남은 회차 안내 — "1/3회 완료" 같은 X/Y 카운트 대신 남은 횟수만 보여준다 (v1.6.8)
@@ -3485,7 +3496,7 @@
   function eduPoolInnerHtml(entity, editable) {
     var total = eduPoolTotal(entity && entity.level);
     var list = eduPoolList(entity);
-    var dates = eduPoolDates(entity && entity.checklist);
+    var dates = eduPoolView(entity).dates;
     var done = list.length;
     var chips = [];
     var dateRows = [];
@@ -3975,14 +3986,11 @@
       values[id] = parts;
     });
     var th = $("#eduTheoryDone");
-    var s0 = eduSelectedStudent();
     return {
       student: edu.studentId,
       checks: checks,
       values: values,
-      theory: th ? !!th.checked : null,
-      // 아직 저장하지 않은 수영장 회차·회차 날짜도 같이 담아 둔다 (v1.7.5)
-      pool: s0 ? { sessions: eduPoolSessions(s0), dates: eduPoolDates(s0.checklist) } : null
+      theory: th ? !!th.checked : null
     };
   }
 
@@ -4006,13 +4014,6 @@
     });
     var th = $("#eduTheoryDone");
     if (th && d.theory !== null) th.checked = d.theory;
-    if (d.pool) {
-      var s2 = eduSelectedStudent();
-      if (s2 && $("#eduPoolBar")) {
-        eduPoolWriteLocal(s2, d.pool.sessions, d.pool.dates);
-        eduPaintPoolBar(s2, true);
-      }
-    }
     eduUpdateProgressBar();
   }
 
@@ -6052,8 +6053,18 @@
     });
     if (Object.keys(dates).length) checklist[EDU_DATES_KEY] = dates;
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
-    var sessions = eduPoolSessions(s);
+    var poolView = eduPoolView(s);
+    var sessions = poolView.sessions.slice();
     if (sessions.length) checklist[EDU_POOL_KEY] = sessions;
+    // 회차별 완료 날짜 — 화면에 열려 있는 날짜칸 값을 먼저 쓰고, 없으면 저장된 값을 쓴다 (v1.7.5)
+    var poolDates = {};
+    $$('#eduPoolBar [data-edu-pooldate]').forEach(function (inp) {
+      var n = parseInt(inp.getAttribute("data-edu-pooldate"), 10);
+      if (!(n >= 1) || sessions.indexOf(n) < 0) return;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(inp.value || ""))) poolDates[n] = inp.value;
+    });
+    sessions.forEach(function (n) { if (!poolDates[n] && poolView.dates[n]) poolDates[n] = poolView.dates[n]; });
+    if (Object.keys(poolDates).length) checklist[EDU_POOL_DATES_KEY] = poolDates;
     // 회차별 완료 날짜 — 화면에 열려 있는 날짜칸 값을 먼저 쓰고, 없으면 저장된 값을 쓴다 (v1.7.5)
     var savedPoolDates = eduPoolDates(s && s.checklist);
     var poolDates = {};
@@ -6252,6 +6263,7 @@
       s.checklist = state.checklist;
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
+      edu.poolDraft = null;
       edu.touched = {};
       edu.dirty = false;
       edu.saveState = "저장됨 · " + eduNowClock();
@@ -6303,9 +6315,9 @@
     if (!(n >= 1 && n <= total)) return;
     if (eduPreviewOn()) return;
 
-    var before = eduPoolSessions(s);
-    var next = before.slice();
-    var dates = eduPoolDates(s.checklist);
+    var view = eduPoolView(s);
+    var next = view.sessions.slice();
+    var dates = view.dates;
     var idx = next.indexOf(n);
     if (idx >= 0) {
       next.splice(idx, 1);
@@ -6316,48 +6328,42 @@
     }
     next.sort(function (a, b) { return a - b; });
 
-    eduPoolWriteLocal(s, next, dates);
+    eduPoolDraftSet(s, next, dates);
     eduPaintPoolBar(s, true);
     eduPaintStudentChip(s);
     eduMarkDirty();
-    var d = eduPoolDate(s, n);
+    var d = dates[n] || "";
     toast(idx >= 0
       ? n + "회차 체크를 풀었어요 · 저장을 눌러 반영"
       : n + "회차" + (d ? " " + eduCheckDateShort(d) : "") + " 표시 · 저장을 눌러 반영");
   }
 
-  // 화면의 회차·회차 날짜 입력값을 그 교육생 체크리스트(메모리)에만 써 둔다 — DB 저장은 저장 버튼에서
-  function eduPoolWriteLocal(s, sessions, dates) {
+  // 아직 저장하지 않은 회차·회차 날짜를 화면 상태(draft)에만 담아 둔다 — DB 저장은 저장 버튼에서
+  function eduPoolDraftSet(s, sessions, dates) {
     if (!s) return;
-    var cl = {};
-    Object.keys(s.checklist || {}).forEach(function (k) { cl[k] = s.checklist[k]; });
-    if (sessions && sessions.length) cl[EDU_POOL_KEY] = sessions;
-    else delete cl[EDU_POOL_KEY];
+    var list = (sessions || []).slice();
+    list.sort(function (a, b) { return a - b; });
     var keep = {};
-    if (sessions) {
-      sessions.forEach(function (n) {
-        var v = dates && dates[n];
-        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) keep[n] = v;
-      });
-    }
-    if (Object.keys(keep).length) cl[EDU_POOL_DATES_KEY] = keep;
-    else delete cl[EDU_POOL_DATES_KEY];
-    s.checklist = cl;
+    list.forEach(function (n) {
+      var v = dates && dates[n];
+      if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) keep[n] = v;
+    });
+    edu.poolDraft = { student: s.id, sessions: list, dates: keep };
   }
 
   // 회차 날짜 입력 변경 — 저장 전까지는 메모리에만 담는다
   function eduSetPoolSessionDate(n, value) {
     var s = eduSelectedStudent();
     if (!s) return;
-    var sessions = eduPoolSessions(s);
-    if (sessions.indexOf(n) < 0) return;
+    var view = eduPoolView(s);
+    if (view.sessions.indexOf(n) < 0) return;
     var v = String(value || "");
     // 날짜칸을 지우면 날짜도 지운다. 다만 입력 중간값(연도만 친 상태 등)은 건드리지 않는다 (v1.7.5)
     if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-    var dates = eduPoolDates(s.checklist);
+    var dates = view.dates;
     if (v) dates[n] = v;
     else delete dates[n];
-    eduPoolWriteLocal(s, sessions, dates);
+    eduPoolDraftSet(s, view.sessions, dates);
     // 입력 중인 칸은 건드리지 않고, 칩의 날짜 배지만 다시 그린다
     var bar = $("#eduPoolBar");
     if (bar) {
@@ -6500,6 +6506,7 @@
       edu.studentId = pickId;
       edu.addOpen = false;
       edu.checkDate = "";
+      edu.poolDraft = null;
       edu.touched = {};
       edu.pendingFlash = {};
       edu.saveState = "";
