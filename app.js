@@ -3129,6 +3129,8 @@
     saveState: "",
     // 성취표 체크 날짜 — 강사가 고른 날짜(기본 오늘)와 저장 동시성 플래그 (v1.7.3)
     checkDate: "",
+    // 이번 저장 전에 강사가 직접 누른 항목 — 예전에 체크돼 있던 항목에 오늘 날짜를 소급해 넣지 않기 위해 쓴다
+    touched: {},
     saving: false,
     saveQueued: false,
     saveQueuedManual: false,
@@ -5193,9 +5195,9 @@
     var course = eduPreviewCourse() || edu.course;
     if (!course) return eduOnboardingHtml() + eduDocsCardHtml();
     var level = course.level || "AIDA2";
-    // v1.6.9 — 내 과정(한 줄) → 수업 전 서류 → 수영장 회차(이론·스텝·신청 현황) → 수업 신청 → 과정성취표
+    // v1.6.9 — 내 과정(한 줄) → 수업 전 서류 → 수영장 회차(이론·스텝·신청 현황) → 과정성취표 → 수업 신청 (v1.7.3)
     return eduMyCourseHtml(course) + eduDocsCardHtml() + eduPoolCardHtml(course)
-      + eduRequestFormHtml(course) + eduMyChecklistHtml(course);
+      + eduMyChecklistHtml(course) + eduRequestFormHtml(course);
   }
 
   function eduOnboardingHtml() {
@@ -5281,9 +5283,16 @@
       if (q.pool === "이론" && course && course.theory_done) return false;   // 이론을 마쳤으면 이론 신청은 숨김
       return eduPoolQuotaLeft(level, course, q.pool) > 0;
     }).map(function (q) { return q.pool; });
-    var lessonOpen = !next.complete && lessonPools.length > 0;
+    // 회차를 다 마쳤어도 수업 신청창은 계속 연다 — 추가 수업도 같은 창에서 신청 (v1.7.3)
+    if (!lessonPools.length && next.complete) {
+      plan.quota.forEach(function (q) {
+        if (q.pool === "이론") return;
+        if (lessonPools.indexOf(q.pool) < 0) lessonPools.push(q.pool);
+      });
+    }
+    var lessonOpen = lessonPools.length > 0;
 
-    // 수업 / 자율연습 — 정규 회차를 다 마쳤거나 다 신청했으면 자율연습으로 연다 (v1.7.0)
+    // 수업 / 자율연습 — 회차를 다 마쳤어도 수업창을 막지 않는다 (v1.7.3)
     if (edu.form.kind !== EDU_KIND_PRACTICE) edu.form.kind = EDU_KIND_LESSON;
     if (!lessonOpen) edu.form.kind = EDU_KIND_PRACTICE;
     var isPractice = edu.form.kind === EDU_KIND_PRACTICE;
@@ -5293,7 +5302,8 @@
     var notice = "";
     if (next.complete) {
       notice = '<div class="edu-next is-done"><span class="edu-next-tag">완료</span>'
-        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong></div>';
+        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong>'
+        + '<span class="edu-next-sub">추가 수업도 신청할 수 있어요</span></div>';
     } else if (!lessonPools.length) {
       notice = '<p class="edu-note">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p>';
     }
@@ -5759,6 +5769,7 @@
   function eduGatherProgress() {
     var s = eduSelectedStudent();
     var prevDates = eduCheckDates(s && s.checklist);
+    var prevChecked = (s && s.checklist) || {};
     var pickDate = eduCheckDateValue();
     var checklist = {};
     var dates = {};
@@ -5766,8 +5777,11 @@
       if (!cb.checked) return;
       var id = cb.getAttribute("data-edu-check");
       checklist[id] = true;
-      // 이미 날짜가 있으면 유지, 처음 체크하는 항목은 고른 날짜(기본 오늘)로 기록
-      dates[id] = prevDates[id] || pickDate;
+      // 이번에 직접 누른 항목이거나, 예전에 날짜와 함께 저장된 날짜가 있으면 그 날짜를 쓴다.
+      // 예전에 체크만 돼 있던 항목은 날짜를 모르므로 비워 둔다(오늘을 소급해 넣지 않음).
+      var wasChecked = !!prevChecked[id] && !Object.prototype.hasOwnProperty.call(edu.touched, id);
+      var d = prevDates[id] || (wasChecked ? "" : pickDate);
+      if (d) dates[id] = d;
     });
     if (Object.keys(dates).length) checklist[EDU_DATES_KEY] = dates;
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
@@ -5912,6 +5926,7 @@
       s.checklist = state.checklist;
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
+      edu.touched = {};
       edu.saveState = "저장됨 · " + eduNowClock();
       if (stateEl) stateEl.textContent = edu.saveState;
       eduPaintCheckDates(state.checklist);
@@ -6119,6 +6134,7 @@
       edu.studentId = pickId;
       edu.addOpen = false;
       edu.checkDate = "";
+      edu.touched = {};
       edu.saveState = "";
       lsSet("sfd.eduStudent", pickId);
       // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
@@ -6198,6 +6214,7 @@
       return;
     }
     if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
+      edu.touched[t.getAttribute("data-edu-check")] = !!t.checked;
       eduUpdateProgressBar();
       eduQueueSave();
       return;
