@@ -3180,6 +3180,29 @@
     return eduPoolSessions(entity).filter(function (n) { return n <= total; });
   }
 
+  // 회차별 완료 날짜 (v1.7.5) — checklist 전용 키 `_pool_session_dates`
+  //   { "1": "2026-12-06", "2": "2026-12-13" }  · 회차 번호는 문자열 키로 둔다.
+  //   예전에 날짜 없이 체크만 된 회차는 그대로 두고(완료 표시), 새로 체크할 때만 오늘 날짜가 붙는다.
+  var EDU_POOL_DATES_KEY = "_pool_session_dates";
+
+  function eduPoolDates(checklist) {
+    var raw = checklist ? checklist[EDU_POOL_DATES_KEY] : null;
+    var out = {};
+    if (!raw || typeof raw !== "object") return out;
+    Object.keys(raw).forEach(function (k) {
+      var n = parseInt(k, 10);
+      var v = String(raw[k] || "");
+      if (isNaN(n) || n < 1) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      out[n] = v;
+    });
+    return out;
+  }
+
+  function eduPoolDate(entity, n) {
+    return eduPoolDates(entity && entity.checklist)[n] || "";
+  }
+
   // 남은 회차 안내 — "1/3회 완료" 같은 X/Y 카운트 대신 남은 횟수만 보여준다 (v1.6.8)
   function eduPoolRemainText(entity) {
     var total = eduPoolTotal(entity && entity.level);
@@ -3462,20 +3485,30 @@
   function eduPoolInnerHtml(entity, editable) {
     var total = eduPoolTotal(entity && entity.level);
     var list = eduPoolList(entity);
+    var dates = eduPoolDates(entity && entity.checklist);
     var done = list.length;
     var chips = [];
+    var dateRows = [];
     for (var n = 1; n <= total; n += 1) {
       var on = list.indexOf(n) >= 0;
       var tick = on ? '<svg><use href="#i-check"/></svg>' : '';
+      var d = on ? (dates[n] || "") : "";
+      // 완료한 회차는 칩 안에 날짜(12.06 / 25.12.06)를 함께 보여준다 (v1.7.5)
+      var chipDate = d ? '<em class="edu-pool-date">' + esc(eduCheckDateShort(d)) + '</em>' : '';
       if (editable) {
         chips.push('<button type="button" class="edu-pool-chip' + (on ? ' is-on' : '') + '"'
           + ' data-edu-act="pool-toggle" data-n="' + n + '"'
           + ' aria-pressed="' + (on ? 'true' : 'false') + '"'
           + ' aria-label="' + n + '회차 수업 완료 ' + (on ? '해제' : '체크') + '">'
-          + tick + n + '회차</button>');
+          + tick + n + '회차' + chipDate + '</button>');
+        if (on) {
+          dateRows.push('<label class="edu-pool-daterow"><span>' + n + '회차</span>'
+            + '<input class="edu-pool-dateinput" type="date" data-edu-pooldate="' + n + '"'
+            + ' value="' + esc(d) + '" aria-label="' + n + '회차 수업 날짜"></label>');
+        }
       } else {
         chips.push('<span class="edu-pool-chip' + (on ? ' is-on' : '') + '">'
-          + tick + n + '회차</span>');
+          + tick + n + '회차' + chipDate + '</span>');
       }
     }
     return '<div class="edu-pool-head">'
@@ -3484,7 +3517,8 @@
       + (done >= total ? '' : '<span class="edu-pool-count">' + eduPoolRemainText(entity) + '</span>') + '</span>'
       + '</div>'
       + '<div class="edu-pool-chips">' + chips.join("") + '</div>'
-      + (editable ? '<p class="edu-pool-hint">회차를 누르면 바로 저장됩니다.</p>' : '');
+      + (dateRows.length ? '<div class="edu-pool-datelist">' + dateRows.join("") + '</div>' : '')
+      + (editable ? '<p class="edu-pool-hint">회차를 누르면 오늘 날짜로 담기고, 저장을 눌러야 저장됩니다.</p>' : '');
   }
 
   // 신청 현황 한 줄 — 아래 카드로 빼지 않고 회차 카드 안에 작게 붙인다 (v1.6.9)
@@ -3532,13 +3566,19 @@
       + '<span class="edu-step-mark">' + (theoryOn ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
       + '<span class="edu-step-name">이론</span>'
       + '<span class="edu-step-sub">' + (theoryOn ? esc(eduShortYearDate(entity.theory_at)) : '다음') + '</span></li>');
+    var dates = eduPoolDates(entity && entity.checklist);
     for (var n = 1; n <= total; n += 1) {
       var on = list.indexOf(n) >= 0;
       var isNext = theoryOn && !on && !next.complete && next.n === n;
+      // 마친 회차는 그 회차를 언제 했는지 함께 보여준다 — 12.06 / 다른 해는 25.12.06 (v1.7.5)
+      var poolName = eduPoolShortName(rounds[n - 1]);
+      var whenText = on
+        ? (dates[n] ? (poolName ? poolName + ' ' : '') + eduCheckDateShort(dates[n]) : poolName + ' 완료')
+        : poolName;
       steps.push('<li class="edu-step' + (on ? ' is-done' : '') + (isNext ? ' is-next' : '') + '">'
         + '<span class="edu-step-mark">' + (on ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
         + '<span class="edu-step-name">' + n + '회차</span>'
-        + '<span class="edu-step-sub">' + esc(eduPoolShortName(rounds[n - 1])) + '</span></li>');
+        + '<span class="edu-step-sub' + (on && dates[n] ? ' is-date' : '') + '">' + esc(whenText) + '</span></li>');
     }
 
     return '<div class="card edu-card" id="eduPoolCard">'
@@ -3935,7 +3975,15 @@
       values[id] = parts;
     });
     var th = $("#eduTheoryDone");
-    return { student: edu.studentId, checks: checks, values: values, theory: th ? !!th.checked : null };
+    var s0 = eduSelectedStudent();
+    return {
+      student: edu.studentId,
+      checks: checks,
+      values: values,
+      theory: th ? !!th.checked : null,
+      // 아직 저장하지 않은 수영장 회차·회차 날짜도 같이 담아 둔다 (v1.7.5)
+      pool: s0 ? { sessions: eduPoolSessions(s0), dates: eduPoolDates(s0.checklist) } : null
+    };
   }
 
   function eduRestoreDraft(d) {
@@ -3958,6 +4006,13 @@
     });
     var th = $("#eduTheoryDone");
     if (th && d.theory !== null) th.checked = d.theory;
+    if (d.pool) {
+      var s2 = eduSelectedStudent();
+      if (s2 && $("#eduPoolBar")) {
+        eduPoolWriteLocal(s2, d.pool.sessions, d.pool.dates);
+        eduPaintPoolBar(s2, true);
+      }
+    }
     eduUpdateProgressBar();
   }
 
@@ -5999,6 +6054,16 @@
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
     var sessions = eduPoolSessions(s);
     if (sessions.length) checklist[EDU_POOL_KEY] = sessions;
+    // 회차별 완료 날짜 — 화면에 열려 있는 날짜칸 값을 먼저 쓰고, 없으면 저장된 값을 쓴다 (v1.7.5)
+    var savedPoolDates = eduPoolDates(s && s.checklist);
+    var poolDates = {};
+    $$('#eduPoolBar [data-edu-pooldate]').forEach(function (inp) {
+      var n = parseInt(inp.getAttribute("data-edu-pooldate"), 10);
+      if (!(n >= 1) || sessions.indexOf(n) < 0) return;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(inp.value || ""))) poolDates[n] = inp.value;
+    });
+    sessions.forEach(function (n) { if (!poolDates[n] && savedPoolDates[n]) poolDates[n] = savedPoolDates[n]; });
+    if (Object.keys(poolDates).length) checklist[EDU_POOL_DATES_KEY] = poolDates;
     // 기록 수치(STA·DYN·수심·점수) — 화면에 열린 칸의 값을 모으고, 닫힌 항목은 저장된 값을 유지한다
     var values = eduGatherItemValues(eduItemValues(prevChecked));
     if (Object.keys(values).length) checklist[EDU_VALUES_KEY] = values;
@@ -6194,6 +6259,8 @@
       if (stateEl) stateEl.classList.remove("is-dirty");
       eduPaintCheckDates(state.checklist);
       eduPaintItemValues(state.checklist);
+      eduPaintPoolBar(s, true);
+      eduPaintStudentChip(s);
       // 방금 저장한 상태를 그린 상태로 기억해 두어, 폴링이 같은 데이터로 다시 그리지 않게 한다
       edu.lastRenderSig = eduDataSig();
       if (manual) {
@@ -6225,56 +6292,85 @@
     return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   }
 
-  // 강사 — 수영장 수업 회차 원탭 토글 (누르면 바로 저장)
-  async function eduTogglePoolSession(n) {
+  // 강사 — 수영장 수업 회차 토글 (v1.7.5)
+  //   · 사용자 지시(2026-12-07 02:29) "내가 저장 누를 때까지 맘대로 저장하지 마"에 맞춰
+  //     회차 체크·날짜 수정도 화면에만 담아 두고, 성취표와 함께 `저장` 버튼으로 한 번에 저장한다.
+  //   · 새로 체크하면 그 회차 날짜를 오늘(KST)로 넣고, 완료한 회차는 날짜를 직접 고칠 수 있다.
+  function eduTogglePoolSession(n) {
     var s = eduSelectedStudent();
     if (!s) return;
     var total = eduPoolTotal(s.level || "AIDA2");
     if (!(n >= 1 && n <= total)) return;
-    if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
-    if (edu.poolBusy) return;
+    if (eduPreviewOn()) return;
 
     var before = eduPoolSessions(s);
     var next = before.slice();
+    var dates = eduPoolDates(s.checklist);
     var idx = next.indexOf(n);
-    if (idx >= 0) next.splice(idx, 1);
-    else next.push(n);
+    if (idx >= 0) {
+      next.splice(idx, 1);
+      delete dates[n];
+    } else {
+      next.push(n);
+      if (!dates[n]) dates[n] = todayKey();
+    }
     next.sort(function (a, b) { return a - b; });
 
-    if (!s.checklist) s.checklist = {};
-    // 회차만 저장한다 — 화면에 아직 저장하지 않은 체크·수치를 건드리지 않는다 (v1.7.4)
-    var nextChecklist = {};
-    Object.keys(s.checklist).forEach(function (k) { nextChecklist[k] = s.checklist[k]; });
-    nextChecklist[EDU_POOL_KEY] = next;
-    s.checklist = nextChecklist;
-    edu.poolBusy = true;
-    var bar = $("#eduPoolBar");
-    if (bar) bar.classList.add("is-busy");
+    eduPoolWriteLocal(s, next, dates);
     eduPaintPoolBar(s, true);
     eduPaintStudentChip(s);
+    eduMarkDirty();
+    var d = eduPoolDate(s, n);
+    toast(idx >= 0
+      ? n + "회차 체크를 풀었어요 · 저장을 눌러 반영"
+      : n + "회차" + (d ? " " + eduCheckDateShort(d) : "") + " 표시 · 저장을 눌러 반영");
+  }
 
-    try {
-      var res = await sb.rpc("admin_save_student_progress", {
-        p_id: s.id,
-        p_theory_done: !!s.theory_done,
-        p_theory_at: s.theory_at,
-        p_checklist: nextChecklist
+  // 화면의 회차·회차 날짜 입력값을 그 교육생 체크리스트(메모리)에만 써 둔다 — DB 저장은 저장 버튼에서
+  function eduPoolWriteLocal(s, sessions, dates) {
+    if (!s) return;
+    var cl = {};
+    Object.keys(s.checklist || {}).forEach(function (k) { cl[k] = s.checklist[k]; });
+    if (sessions && sessions.length) cl[EDU_POOL_KEY] = sessions;
+    else delete cl[EDU_POOL_KEY];
+    var keep = {};
+    if (sessions) {
+      sessions.forEach(function (n) {
+        var v = dates && dates[n];
+        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) keep[n] = v;
       });
-      if (res.error) throw res.error;
-      edu.lastRenderSig = eduDataSig();
-      edu.saveState = "저장됨 · " + eduNowClock();
-      eduPaintSaveState();
-      toast(idx >= 0 ? n + "회차 체크를 풀었어요." : n + "회차 수업 완료로 표시했어요.");
-    } catch (err) {
-      s.checklist[EDU_POOL_KEY] = before;
-      eduPaintPoolBar(s, true);
-      eduPaintStudentChip(s);
-      toast("회차 표시를 저장하지 못했어요: " + eduErrorText(err));
-    } finally {
-      edu.poolBusy = false;
-      var bar2 = $("#eduPoolBar");
-      if (bar2) bar2.classList.remove("is-busy");
     }
+    if (Object.keys(keep).length) cl[EDU_POOL_DATES_KEY] = keep;
+    else delete cl[EDU_POOL_DATES_KEY];
+    s.checklist = cl;
+  }
+
+  // 회차 날짜 입력 변경 — 저장 전까지는 메모리에만 담는다
+  function eduSetPoolSessionDate(n, value) {
+    var s = eduSelectedStudent();
+    if (!s) return;
+    var sessions = eduPoolSessions(s);
+    if (sessions.indexOf(n) < 0) return;
+    var dates = eduPoolDates(s.checklist);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) dates[n] = String(value);
+    else delete dates[n];
+    eduPoolWriteLocal(s, sessions, dates);
+    // 입력 중인 칸은 건드리지 않고, 칩의 날짜 배지만 다시 그린다
+    var bar = $("#eduPoolBar");
+    if (bar) {
+      $$('.edu-pool-chip[data-n]', bar).forEach(function (btn) {
+        if (parseInt(btn.getAttribute("data-n"), 10) !== n) return;
+        var old = btn.querySelector('.edu-pool-date');
+        if (old) old.parentNode.removeChild(old);
+        var d = dates[n];
+        if (!d) return;
+        var em = document.createElement('em');
+        em.className = 'edu-pool-date';
+        em.textContent = eduCheckDateShort(d);
+        btn.appendChild(em);
+      });
+    }
+    eduMarkDirty();
   }
 
   async function eduSaveStudentMeta(fields) {
@@ -6491,6 +6587,10 @@
       eduMarkDirty();
       return;
     }
+    if (t.hasAttribute && t.hasAttribute("data-edu-pooldate")) {
+      eduSetPoolSessionDate(parseInt(t.getAttribute("data-edu-pooldate"), 10), t.value);
+      return;
+    }
     if (t.id === "eduCheckDate") {
       edu.checkDate = /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || "")) ? t.value : "";
       return;
@@ -6523,7 +6623,13 @@
   // 기록 수치 입력칸 — 타이핑만으로는 저장하지 않고 '미저장 변경'만 표시한다 (v1.7.4)
   function onEduBodyInput(ev) {
     var t = ev.target;
-    if (!t || !t.hasAttribute || !t.hasAttribute("data-edu-val")) return;
+    if (!t || !t.hasAttribute) return;
+    if (t.hasAttribute("data-edu-pooldate")) {
+      // 날짜를 직접 타이핑하는 중에도 미저장 변경으로 표시한다 (값은 change에서 확정)
+      eduMarkDirty();
+      return;
+    }
+    if (!t.hasAttribute("data-edu-val")) return;
     eduMarkDirty();
   }
 
