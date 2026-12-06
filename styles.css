@@ -150,9 +150,7 @@ svg {
   justify-content: space-between;
   gap: 12px;
   padding: calc(var(--safe-top) + 8px) 16px 9px;
-  background: rgba(14, 17, 22, 0.90);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
-  backdrop-filter: saturate(180%) blur(22px);
+  background: #0e1116;
   border-bottom: 1px solid transparent;
   color: #fff;
   user-select: none;
@@ -4265,8 +4263,8 @@ svg {
     linear-gradient(150deg, rgba(255, 208, 70, 0.22), rgba(246, 184, 29, 0.10)),
     var(--surface);
   box-shadow: var(--shadow-sm);
-  -webkit-backdrop-filter: saturate(150%) blur(14px);
-  backdrop-filter: saturate(150%) blur(14px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .edu-preview-bar[hidden] { display: none !important; }
 .edu-preview-tag {
