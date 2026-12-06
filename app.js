@@ -2962,7 +2962,7 @@
           items: [
             { id: "a2-t-1", name: "의료진술서" },
             { id: "a2-t-2", name: "책임면제 및 위험부담 동의서" },
-            { id: "a2-t-3", name: "이론시험 (점수: __/100)" }
+            { id: "a2-t-3", name: "이론시험 (점수: __/100)", val: "score" }
           ]
         },
         {
@@ -2972,11 +2972,11 @@
             { id: "a2-p-2", name: "긴장완화" },
             { id: "a2-p-3", name: "호흡법" },
             { id: "a2-p-4", name: "STA 버디하기" },
-            { id: "a2-p-5", name: "STA ≥ 2분 (__분__초)" },
+            { id: "a2-p-5", name: "STA ≥ 2분 (__분__초)", val: "time" },
             { id: "a2-p-6", name: "STA 구조" },
             { id: "a2-p-7", name: "DYN 버디하기" },
             { id: "a2-p-8", name: "DYN 핀차기" },
-            { id: "a2-p-9", name: "DYN ≥ 40m (__m)" },
+            { id: "a2-p-9", name: "DYN ≥ 40m (__m)", val: "dist" },
             { id: "a2-p-10", name: "DYN 구조" }
           ]
         },
@@ -2992,7 +2992,7 @@
             { id: "a2-d-7", name: "CWT 유도줄 방향 읽기" },
             { id: "a2-d-8", name: "CWT 핀차기" },
             { id: "a2-d-9", name: "CWT 버디하기" },
-            { id: "a2-d-10", name: "CWT 12~20m (__m)" },
+            { id: "a2-d-10", name: "CWT 12~20m (__m)", val: "depth" },
             { id: "a2-d-11", name: "수면에서 구조" },
             { id: "a2-d-12", name: "수심 5~10m 구조" }
           ]
@@ -3015,20 +3015,20 @@
             { id: "a3-t-1", name: "의료진술서" },
             { id: "a3-t-2", name: "책임면제 및 위험부담 동의서" },
             { id: "a3-t-3", name: "O2, CO2 테이블" },
-            { id: "a3-t-4", name: "이론시험 (점수: __/100)" }
+            { id: "a3-t-4", name: "이론시험 (점수: __/100)", val: "score" }
           ]
         },
         {
           key: "pool", name: "제한수역",
           items: [
             { id: "a3-p-1", name: "STA 버디하기" },
-            { id: "a3-p-2", name: "STA ≥ 2.45분 (__분)" },
+            { id: "a3-p-2", name: "STA ≥ 2.45분 (__분)", val: "time" },
             { id: "a3-p-3", name: "STA 구조" },
             { id: "a3-p-4", name: "DYN 부력 확인" },
             { id: "a3-p-5", name: "DYN CO2 테이블" },
             { id: "a3-p-6", name: "DYN 버디하기" },
             { id: "a3-p-7", name: "DYN 핀차기" },
-            { id: "a3-p-8", name: "DYN ≥ 55m (__m)" },
+            { id: "a3-p-8", name: "DYN ≥ 55m (__m)", val: "dist" },
             { id: "a3-p-9", name: "DYN 구조" }
           ]
         },
@@ -3043,7 +3043,7 @@
             { id: "a3-d-6", name: "CWT 유도줄 방향 읽기" },
             { id: "a3-d-7", name: "CWT 핀차기" },
             { id: "a3-d-8", name: "CWT 버디하기" },
-            { id: "a3-d-9", name: "CWT ≥ 24~30m (__m)" },
+            { id: "a3-d-9", name: "CWT ≥ 24~30m (__m)", val: "depth" },
             { id: "a3-d-10", name: "자유하강" },
             { id: "a3-d-11", name: "프렌젤 압력평형" },
             { id: "a3-d-12", name: "수면에서 구조" },
@@ -3070,18 +3070,18 @@
             { id: "a4-t-3", name: "응급처치 및 심폐소생술 사본" },
             { id: "a4-t-4", name: "전신 스트레칭" },
             { id: "a4-t-5", name: "폐 스트레칭" },
-            { id: "a4-t-6", name: "이론시험 (점수: __/100)" }
+            { id: "a4-t-6", name: "이론시험 (점수: __/100)", val: "score" }
           ]
         },
         {
           key: "pool", name: "제한수역",
           items: [
             { id: "a4-p-1", name: "STA 지도하기" },
-            { id: "a4-p-2", name: "STA ≥ 3:30" },
+            { id: "a4-p-2", name: "STA ≥ 3:30", val: "time" },
             { id: "a4-p-3", name: "STA 구조" },
-            { id: "a4-p-4", name: "DYN ≥ 70m (__m)" },
+            { id: "a4-p-4", name: "DYN ≥ 70m (__m)", val: "dist" },
             { id: "a4-p-5", name: "DYN 핀차기" },
-            { id: "a4-p-6", name: "DYN 세이프티 ≥ 70m" },
+            { id: "a4-p-6", name: "DYN 세이프티 ≥ 70m", val: "dist" },
             { id: "a4-p-7", name: "DYN 훈련 교육" },
             { id: "a4-p-8", name: "DYN 구조" }
           ]
@@ -3096,7 +3096,7 @@
             { id: "a4-d-5", name: "수심 20m 핀 한쪽 분실" },
             { id: "a4-d-6", name: "수심 20m 마스크 분실" },
             { id: "a4-d-7", name: "VW (선택 사항)" },
-            { id: "a4-d-8", name: "CWT ≥ 32~38m (__m)" },
+            { id: "a4-d-8", name: "CWT ≥ 32~38m (__m)", val: "depth" },
             { id: "a4-d-9", name: "수심 20m 구조" },
             { id: "a4-d-10", name: "수심 15m (핀 한쪽 착용) 구조" },
             { id: "a4-d-11", name: "해안 / 배로 50m 이상 끌기" }
@@ -3127,6 +3127,8 @@
     saveTimer: null,
     savedTimer: null,
     saveState: "",
+    // 저장 버튼을 누르기 전 화면에서 바뀐 내용이 있는지 (v1.7.4 — 자동 저장 없음)
+    dirty: false,
     // 성취표 체크 날짜 — 강사가 고른 날짜(기본 오늘)와 저장 동시성 플래그 (v1.7.3)
     checkDate: "",
     // 이번 저장 전에 강사가 직접 누른 항목 — 예전에 체크돼 있던 항목에 오늘 날짜를 소급해 넣지 않기 위해 쓴다
@@ -3282,6 +3284,165 @@
     var d = eduCheckDates(checklist)[id];
     if (!d) return "";
     return '<span class="edu-date-badge" title="' + esc(d) + '">' + esc(eduCheckDateShort(d)) + '</span>';
+  }
+
+  // ---------- 성취표 기록 수치 (v1.7.4) ----------
+  // STA·DYN·수심·이론점수처럼 숫자가 필요한 항목은 checklist 전용 키 `_item_values`에 담는다.
+  // 성취표 PDF 판독 작업이 이미 넣어 둔 형식을 그대로 쓴다 — STA "2:20", 거리·수심 "40m", 점수 "99/100".
+  var EDU_VALUES_KEY = "_item_values";
+  var EDU_VALUE_TYPES = (function () {
+    var map = {};
+    Object.keys(EDU_PLANS).forEach(function (lv) {
+      ((EDU_PLANS[lv] || {}).groups || []).forEach(function (g) {
+        (g.items || []).forEach(function (it) { if (it.val) map[it.id] = it.val; });
+      });
+    });
+    return map;
+  })();
+
+  function eduItemValueType(id) { return EDU_VALUE_TYPES[String(id || "")] || ""; }
+
+  // checklist 에서 저장된 수치만 골라낸다 (다른 키·빈 값은 무시)
+  function eduItemValues(checklist) {
+    var raw = checklist ? checklist[EDU_VALUES_KEY] : null;
+    var out = {};
+    if (!raw || typeof raw !== "object") return out;
+    Object.keys(raw).forEach(function (id) {
+      var v = raw[id];
+      if (typeof v === "number") v = String(v);
+      if (typeof v !== "string") return;
+      v = v.trim();
+      if (!v || v.length > 12) return;
+      out[id] = v;
+    });
+    return out;
+  }
+
+  function eduNumText(n) {
+    var x = Math.round(Number(n) * 10) / 10;
+    return String(x);
+  }
+
+  // "2:02" → {m:2, s:2} / 형식이 아니면 null
+  function eduValueTime(raw) {
+    var v = String(raw || "").trim();
+    if (!v) return null;
+    var hit = v.match(/^(\d{1,2})\s*:\s*(\d{1,2})$/);
+    if (hit) return { m: parseInt(hit[1], 10), s: parseInt(hit[2], 10) };
+    return null;
+  }
+
+  // 저장된 문자열 → 화면에 보일 짧은 수치 ("2:02" / "40m" / "99점")
+  function eduValueText(value, type) {
+    var v = String(value || "").trim();
+    if (!v) return "";
+    if (type === "time") {
+      var t = eduValueTime(v);
+      return t ? t.m + ":" + pad2(t.s) : v;
+    }
+    if (type === "score") {
+      var n = parseInt(String(v).split("/")[0].replace(/[^\d]/g, ""), 10);
+      return isNaN(n) ? v : n + "점";
+    }
+    var d = parseFloat(v.replace(/[^\d.]/g, ""));
+    return isNaN(d) ? v : eduNumText(d) + "m";
+  }
+
+  // 체크된 항목의 기록 수치 배지 — 날짜 배지와 함께 오른쪽에 붙인다
+  function eduValueBadgeHtml(checklist, id) {
+    if (!checklist || !checklist[id]) return "";
+    var type = eduItemValueType(id);
+    if (!type) return "";
+    var text = eduValueText(eduItemValues(checklist)[id], type);
+    if (!text) return "";
+    return '<span class="edu-value-badge" title="기록 ' + esc(text) + '">' + esc(text) + '</span>';
+  }
+
+  function eduItemBadgesHtml(checklist, id) {
+    var v = eduValueBadgeHtml(checklist, id);
+    var d = eduCheckDateBadge(checklist, id);
+    if (!v && !d) return "";
+    return '<span class="edu-badges">' + v + d + '</span>';
+  }
+
+  // 강사 화면 — 체크하면 항목 아래 한 줄로 열리는 입력칸 (분:초 / m / 점)
+  function eduValueInputsHtml(checklist, item, checked) {
+    var type = eduItemValueType(item.id);
+    if (!type) return "";
+    var raw = eduItemValues(checklist)[item.id] || "";
+    var id = esc(item.id);
+    var body = "";
+    if (type === "time") {
+      var t = eduValueTime(raw);
+      body = '<input class="edu-val-input" type="text" inputmode="numeric" autocomplete="off" maxlength="2"'
+          + ' data-edu-val="' + id + '" data-part="m" aria-label="' + esc(item.name) + ' 분"'
+          + ' placeholder="0" value="' + esc(t ? String(t.m) : "") + '">'
+        + '<span class="edu-val-unit">분</span>'
+        + '<input class="edu-val-input" type="text" inputmode="numeric" autocomplete="off" maxlength="2"'
+          + ' data-edu-val="' + id + '" data-part="s" aria-label="' + esc(item.name) + ' 초"'
+          + ' placeholder="00" value="' + esc(t ? pad2(t.s) : "") + '">'
+        + '<span class="edu-val-unit">초</span>';
+    } else if (type === "score") {
+      var n = parseInt(String(raw).split("/")[0].replace(/[^\d]/g, ""), 10);
+      body = '<input class="edu-val-input" type="text" inputmode="numeric" autocomplete="off" maxlength="3"'
+          + ' data-edu-val="' + id + '" data-part="n" aria-label="' + esc(item.name) + '"'
+          + ' placeholder="0" value="' + esc(isNaN(n) ? "" : String(n)) + '">'
+        + '<span class="edu-val-unit">점 / 100</span>';
+    } else {
+      var d = parseFloat(String(raw).replace(/[^\d.]/g, ""));
+      body = '<input class="edu-val-input" type="text" inputmode="decimal" autocomplete="off" maxlength="5"'
+          + ' data-edu-val="' + id + '" data-part="n" aria-label="' + esc(item.name) + ' 기록"'
+          + ' placeholder="0" value="' + esc(isNaN(d) ? "" : eduNumText(d)) + '">'
+        + '<span class="edu-val-unit">m</span>';
+    }
+    return '<div class="edu-val-row" data-edu-valrow="' + id + '"' + (checked ? '' : ' hidden') + '>'
+      + body + '</div>';
+  }
+
+  // 입력칸 한 줄 → 저장 문자열 ("2:20" / "40m" / "99/100"). 빈 값이면 "", 형식 오류면 null
+  function eduValueFromRow(row, type) {
+    function part(name) {
+      var el = row.querySelector('[data-part="' + name + '"]');
+      return el && el.value != null ? String(el.value).trim() : "";
+    }
+    if (type === "time") {
+      var mRaw = part("m"), sRaw = part("s");
+      if (!mRaw && !sRaw) return "";
+      var m = mRaw ? parseInt(mRaw, 10) : 0;
+      var s = sRaw ? parseInt(sRaw, 10) : 0;
+      if (isNaN(m) || isNaN(s) || m < 0 || s < 0) return null;
+      var total = m * 60 + s;
+      if (!total) return "";
+      if (total > 59 * 60 + 59) return null;
+      return Math.floor(total / 60) + ":" + pad2(total % 60);
+    }
+    var nRaw = part("n");
+    if (!nRaw) return "";
+    var n = parseFloat(nRaw.replace(",", "."));
+    if (isNaN(n) || n <= 0) return null;
+    if (type === "score") {
+      if (n > 100) return null;
+      return Math.round(n) + "/100";
+    }
+    if (n > 300) return null;
+    return eduNumText(n) + "m";
+  }
+
+  // 화면에 열려 있는 입력칸 값을 모두 모은다. 체크를 풀어 닫혀 있는 항목은 저장된 값을 그대로 둔다.
+  function eduGatherItemValues(prev) {
+    var values = {};
+    Object.keys(prev || {}).forEach(function (id) { values[id] = prev[id]; });
+    $$('#eduChecklist [data-edu-valrow]').forEach(function (row) {
+      if (row.hidden) return;
+      var id = row.getAttribute("data-edu-valrow");
+      var type = eduItemValueType(id);
+      if (!type) return;
+      var canon = eduValueFromRow(row, type);
+      if (canon === null) return;          // 형식이 잘못된 입력 — 저장된 값을 건드리지 않는다
+      if (canon) values[id] = canon;
+      else delete values[id];
+    });
+    return values;
   }
 
   // 강사가 고른 체크 날짜 — 화면 입력칸 → 마지막 선택 → 오늘(KST)
@@ -3760,6 +3921,46 @@
     return !!(a && a.closest && a.closest("#eduBody") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
   }
 
+  // 화면에서 아직 저장하지 않은 체크·수치·이론 상태를 잠시 담아 둔다 (v1.7.4 — 자동 저장 없음)
+  function eduCaptureDraft() {
+    var host = $("#eduChecklist");
+    if (!host) return null;
+    var checks = {};
+    $$('input[data-edu-check]', host).forEach(function (c) { checks[c.getAttribute("data-edu-check")] = !!c.checked; });
+    var values = {};
+    $$('[data-edu-valrow]', host).forEach(function (row) {
+      var id = row.getAttribute("data-edu-valrow");
+      var parts = {};
+      $$('input[data-part]', row).forEach(function (i) { parts[i.getAttribute("data-part")] = i.value; });
+      values[id] = parts;
+    });
+    var th = $("#eduTheoryDone");
+    return { student: edu.studentId, checks: checks, values: values, theory: th ? !!th.checked : null };
+  }
+
+  function eduRestoreDraft(d) {
+    if (!d || d.student !== edu.studentId) return;
+    var host = $("#eduChecklist");
+    if (!host) return;
+    $$('input[data-edu-check]', host).forEach(function (c) {
+      var id = c.getAttribute("data-edu-check");
+      if (Object.prototype.hasOwnProperty.call(d.checks, id)) c.checked = d.checks[id];
+    });
+    $$('[data-edu-valrow]', host).forEach(function (row) {
+      var id = row.getAttribute("data-edu-valrow");
+      var parts = d.values[id] || {};
+      $$('input[data-part]', row).forEach(function (i) {
+        var key = i.getAttribute("data-part");
+        if (parts[key] !== undefined) i.value = parts[key];
+      });
+      var cb = host.querySelector('input[data-edu-check="' + String(id).replace(/"/g, "") + '"]');
+      row.hidden = !(cb && cb.checked);
+    });
+    var th = $("#eduTheoryDone");
+    if (th && d.theory !== null) th.checked = d.theory;
+    eduUpdateProgressBar();
+  }
+
   function eduStartPoll() {
     eduStopPoll();
     edu.pollTimer = setInterval(function () {
@@ -3807,10 +4008,13 @@
         + '<button type="button" class="btn-ghost btn-small" data-edu-act="reload">다시 불러오기</button></div>' + html;
     }
     var keepScroll = !!(opts && opts.keepScroll);
+    // 저장 버튼을 누르기 전에 폴링·다른 화면 작업으로 다시 그려져도 입력 중인 내용을 잃지 않게 한다 (v1.7.4)
+    var draft = edu.dirty ? eduCaptureDraft() : null;
     var prevChipScroll = eduReadChipScroll();
     var prevDetails = eduCaptureDetails();
     var prevScroll = keepScroll ? eduPageScrollTop() : 0;
     body.innerHTML = html;
+    if (draft) { eduRestoreDraft(draft); eduPaintSaveState(); }
     // 칩 줄 스크롤은 다시 그려도 그 자리에 그대로 두고, 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
     eduRestoreChipScroll(prevChipScroll);
     eduRestoreDetails(prevDetails);
@@ -4087,12 +4291,17 @@
     var groups = plan.groups.map(function (g, idx) {
       var gdone = g.items.filter(function (it) { return !!checklist[it.id]; }).length;
       var rows = g.items.map(function (it) {
-        return '<label class="edu-item">'
-          + '<input type="checkbox" data-edu-check="' + esc(it.id) + '"' + (checklist[it.id] ? ' checked' : '') + '>'
+        var checked = !!checklist[it.id];
+        var valInputs = eduValueInputsHtml(checklist, it, checked);
+        return '<div class="edu-item-wrap' + (valInputs ? ' has-value' : '') + '">'
+          + '<label class="edu-item">'
+          + '<input type="checkbox" data-edu-check="' + esc(it.id) + '"' + (checked ? ' checked' : '') + '>'
           + '<span class="edu-item-name">' + esc(it.name)
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
           + eduCheckDateBadge(checklist, it.id)
-          + '</label>';
+          + '</label>'
+          + valInputs
+          + '</div>';
       }).join("");
       return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
         + '<summary class="edu-group-head"><span>' + esc(g.name) + '</span>'
@@ -4132,7 +4341,7 @@
       + '<input class="field" id="eduNotes" type="text" maxlength="200" placeholder="강사 메모 (비공개)" value="' + esc(s.notes || "") + '">'
       + '</div>'
       + '<div class="edu-save-row">'
-      + '<span class="edu-mini" id="eduSaveState">' + esc(edu.saveState || "") + '</span>'
+      + '<span class="edu-mini" id="eduSaveState">' + esc(eduSaveStateText()) + '</span>'
       + '<button type="button" class="btn-primary btn-small edu-save-btn" data-edu-act="save-progress">저장</button>'
       + '</div>'
       + '</div>';
@@ -5259,7 +5468,7 @@
           + '<span class="edu-tick">' + (checklist[it.id] ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
           + '<span class="edu-item-name">' + esc(it.name)
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
-          + eduCheckDateBadge(checklist, it.id)
+          + eduItemBadgesHtml(checklist, it.id)
           + '</div>';
       }).join("");
       return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
@@ -5790,6 +5999,9 @@
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
     var sessions = eduPoolSessions(s);
     if (sessions.length) checklist[EDU_POOL_KEY] = sessions;
+    // 기록 수치(STA·DYN·수심·점수) — 화면에 열린 칸의 값을 모으고, 닫힌 항목은 저장된 값을 유지한다
+    var values = eduGatherItemValues(eduItemValues(prevChecked));
+    if (Object.keys(values).length) checklist[EDU_VALUES_KEY] = values;
     var theory = $("#eduTheoryDone");
     var theoryAt = $("#eduTheoryAt");
     var iso = null;
@@ -5827,11 +6039,27 @@
     });
   }
 
-  function eduQueueSave() {
+  // 자동 저장은 하지 않는다 — 저장 버튼을 눌렀을 때만 DB에 쓴다 (v1.7.4, 사용자 지시)
+  // 체크·수치·이론을 바꾸면 '미저장 변경' 표시만 해 둔다.
+  function eduMarkDirty() {
+    if (eduPreviewOn()) return;
+    edu.dirty = true;
+    eduPaintSaveState();
+  }
+
+  function eduSaveStateText() {
+    if (edu.saving) return "저장 중…";
+    if (edu.dirty) return "미저장 변경 · 저장 버튼을 눌러 주세요";
+    return edu.saveState || "";
+  }
+
+  function eduPaintSaveState() {
     var stateEl = $("#eduSaveState");
-    if (stateEl) stateEl.textContent = "저장 중…";
-    clearTimeout(edu.saveTimer);
-    edu.saveTimer = setTimeout(function () { eduSaveProgress(); }, 600);
+    if (stateEl) {
+      stateEl.textContent = eduSaveStateText();
+      stateEl.classList.toggle("is-dirty", !!edu.dirty && !edu.saving);
+    }
+    eduSaveBtnState(edu.saving ? "saving" : "idle");
   }
 
   // 저장 버튼 표시 — 저장 중… / ✓ 저장됨 / 저장 (v1.7.3)
@@ -5841,7 +6069,8 @@
       btn.classList.toggle("is-saved", mode === "saved");
       btn.disabled = mode === "saving";
       btn.setAttribute("aria-busy", mode === "saving" ? "true" : "false");
-      btn.textContent = mode === "saving" ? "저장 중…" : (mode === "saved" ? "✓ 저장됨" : "저장");
+      btn.textContent = mode === "saving" ? "저장 중…" : (mode === "saved" ? "✓ 저장됨" : (edu.dirty ? "저장하기" : "저장"));
+      btn.classList.toggle("is-dirty", mode === "idle" && !!edu.dirty);
     });
   }
 
@@ -5864,6 +6093,34 @@
       }
       badge.textContent = text;
       badge.title = dates[id];
+    });
+  }
+
+  // 저장 후 화면의 기록 수치 입력칸을 저장된 형식으로 다시 맞춘다 ("2:5" → "2:05")
+  function eduPaintItemValues(checklist) {
+    var values = eduItemValues(checklist);
+    $$('#eduChecklist [data-edu-valrow]').forEach(function (row) {
+      var id = row.getAttribute("data-edu-valrow");
+      var type = eduItemValueType(id);
+      if (!type) return;
+      var raw = values[id] || "";
+      if (type === "time") {
+        var t = eduValueTime(raw);
+        var mEl = row.querySelector('[data-part="m"]');
+        var sEl = row.querySelector('[data-part="s"]');
+        if (mEl) mEl.value = t ? String(t.m) : "";
+        if (sEl) sEl.value = t ? pad2(t.s) : "";
+        return;
+      }
+      var el = row.querySelector('[data-part="n"]');
+      if (!el) return;
+      if (type === "score") {
+        var n = parseInt(String(raw).split("/")[0].replace(/[^\d]/g, ""), 10);
+        el.value = isNaN(n) ? "" : String(n);
+        return;
+      }
+      var d = parseFloat(String(raw).replace(/[^\d.]/g, ""));
+      el.value = isNaN(d) ? "" : eduNumText(d);
     });
   }
 
@@ -5931,9 +6188,12 @@
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
       edu.touched = {};
+      edu.dirty = false;
       edu.saveState = "저장됨 · " + eduNowClock();
       if (stateEl) stateEl.textContent = edu.saveState;
+      if (stateEl) stateEl.classList.remove("is-dirty");
       eduPaintCheckDates(state.checklist);
+      eduPaintItemValues(state.checklist);
       // 방금 저장한 상태를 그린 상태로 기억해 두어, 폴링이 같은 데이터로 다시 그리지 않게 한다
       edu.lastRenderSig = eduDataSig();
       if (manual) {
@@ -5955,7 +6215,7 @@
         edu.saveQueued = false;
         edu.saveQueuedManual = false;
         if (again) eduSaveProgress({ manual: true });
-        else eduQueueSave();
+        else eduMarkDirty();
       }
     }
   }
@@ -5982,29 +6242,28 @@
     next.sort(function (a, b) { return a - b; });
 
     if (!s.checklist) s.checklist = {};
-    s.checklist[EDU_POOL_KEY] = next;
+    // 회차만 저장한다 — 화면에 아직 저장하지 않은 체크·수치를 건드리지 않는다 (v1.7.4)
+    var nextChecklist = {};
+    Object.keys(s.checklist).forEach(function (k) { nextChecklist[k] = s.checklist[k]; });
+    nextChecklist[EDU_POOL_KEY] = next;
+    s.checklist = nextChecklist;
     edu.poolBusy = true;
     var bar = $("#eduPoolBar");
     if (bar) bar.classList.add("is-busy");
     eduPaintPoolBar(s, true);
     eduPaintStudentChip(s);
 
-    var state = eduGatherProgress();
-    if (bar) bar.classList.add("is-busy");
     try {
       var res = await sb.rpc("admin_save_student_progress", {
         p_id: s.id,
-        p_theory_done: state.theoryDone,
-        p_theory_at: state.theoryAt,
-        p_checklist: state.checklist
+        p_theory_done: !!s.theory_done,
+        p_theory_at: s.theory_at,
+        p_checklist: nextChecklist
       });
       if (res.error) throw res.error;
-      s.checklist = state.checklist;
-      s.theory_done = state.theoryDone;
-      s.theory_at = state.theoryAt;
+      edu.lastRenderSig = eduDataSig();
       edu.saveState = "저장됨 · " + eduNowClock();
-      var stateEl = $("#eduSaveState");
-      if (stateEl) stateEl.textContent = edu.saveState;
+      eduPaintSaveState();
       toast(idx >= 0 ? n + "회차 체크를 풀었어요." : n + "회차 수업 완료로 표시했어요.");
     } catch (err) {
       s.checklist[EDU_POOL_KEY] = before;
@@ -6135,6 +6394,9 @@
       clearTimeout(edu.saveTimer);
       var pickId = el.getAttribute("data-id");
       if (pickId === edu.studentId) return;
+      // 저장하지 않은 변경을 말없이 버리지 않는다
+      if (edu.dirty && !window.confirm("저장하지 않은 변경이 있어요. 저장하지 않고 다른 교육생으로 넘어갈까요?")) return;
+      edu.dirty = false;
       var wasAddOpen = edu.addOpen;
       edu.studentId = pickId;
       edu.addOpen = false;
@@ -6221,8 +6483,12 @@
     }
     if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
       edu.touched[t.getAttribute("data-edu-check")] = !!t.checked;
+      // 기록 항목은 체크했을 때만 입력칸을 연다 (값은 DB에 그대로 남아 있다)
+      var valWrap = t.closest(".edu-item-wrap");
+      var valRow = valWrap ? valWrap.querySelector(".edu-val-row") : null;
+      if (valRow) valRow.hidden = !t.checked;
       eduUpdateProgressBar();
-      eduQueueSave();
+      eduMarkDirty();
       return;
     }
     if (t.id === "eduCheckDate") {
@@ -6230,11 +6496,11 @@
       return;
     }
     if (t.id === "eduTheoryDone") {
-      eduQueueSave();
+      eduMarkDirty();
       return;
     }
     if (t.id === "eduTheoryAt") {
-      eduQueueSave();
+      eduMarkDirty();
       return;
     }
     if (t.hasAttribute && t.hasAttribute("data-edu-level")) {
@@ -6254,6 +6520,13 @@
     }
   }
 
+  // 기록 수치 입력칸 — 타이핑만으로는 저장하지 않고 '미저장 변경'만 표시한다 (v1.7.4)
+  function onEduBodyInput(ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute("data-edu-val")) return;
+    eduMarkDirty();
+  }
+
   function bindEducationEvents() {
     var previewBtn = $("#eduPreviewBtn");
     if (previewBtn && !previewBtn.dataset.eduBound) {
@@ -6265,6 +6538,7 @@
     body.dataset.eduBound = "1";
     body.addEventListener("click", onEduBodyClick);
     body.addEventListener("change", onEduBodyChange);
+    body.addEventListener("input", onEduBodyInput);
     bindDocScreenEvents();
   }
 
