@@ -5567,8 +5567,8 @@
       : '<li><span>입장료</span><strong>이론 교육 · 별도 없음</strong></li>';
 
     var depositBox = info.fee
-      ? '<div class="edu-deposit-box"><strong>입장료 입금 안내</strong>'
-        + '<p>' + esc(fee.text) + '을(를) <b>토스뱅크 1000-1505-7159</b>로 입금해 주세요.</p></div>'
+      ? '<div class="edu-deposit-box"><strong>교육 확정 안내</strong>'
+        + '<p>총 <b class="edu-deposit-total" id="eduDepositTotal">' + eduMoney(totals.total) + '</b>을 <b>토스뱅크 1000-1505-7159</b>로 입금해 주세요.</p></div>'
       : '';
 
     var itemRows = selectedItems.map(function (it) {
@@ -5613,9 +5613,9 @@
       + '<li><span>과정</span><strong>' + esc((eduPreviewCourse() || edu.course || {}).level || "") + '</strong></li>'
       + feeRows
       + '</ul>'
-      + depositBox
-      + warnBox
       + optionsBox
+      + warnBox
+      + depositBox
       + '<label class="edu-agree"><input type="checkbox" id="eduAgreeRefund" checked>'
       + '<span>위 내용을 확인했고 신청에 동의합니다.</span></label>'
       + '<p class="acc-err" id="eduApplyErr" hidden></p>'
@@ -5637,6 +5637,8 @@
         edu.form.carpool = sheetCarpool.checked;
         var box = $(".edu-sheet .edu-total-box");
         if (box) box.innerHTML = eduTotalsHtml(pool, dateKeyValue);
+        var depTotal = $("#eduDepositTotal");
+        if (depTotal) depTotal.textContent = eduMoney(eduTotals(pool, dateKeyValue).total);
       });
     }
 
