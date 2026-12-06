@@ -3125,7 +3125,13 @@
     poolBusy: false,
     pollTimer: null,
     saveTimer: null,
+    savedTimer: null,
     saveState: "",
+    // 성취표 체크 날짜 — 강사가 고른 날짜(기본 오늘)와 저장 동시성 플래그 (v1.7.3)
+    checkDate: "",
+    saving: false,
+    saveQueued: false,
+    saveQueuedManual: false,
     docsFold: null,
     doc: null,
     // 마지막으로 그린 데이터 서명 — 폴링에서 같으면 다시 그리지 않는다 (v1.7.1)
@@ -3242,6 +3248,50 @@
   function eduShortYearDate(value) {
     var k = eduLocalInput(value);
     return k ? k.slice(2).replace(/-/g, ".") : "";
+  }
+
+  // ---------- 성취표 체크 날짜 (v1.7.3) ----------
+  // 기존 checklist[itemId] === true 는 그대로 두고, 날짜만 전용 키에 모아 둔다.
+  // (다른 코드가 !!checklist[itemId] 로 boolean 판정하는 곳을 건드리지 않는다.)
+  var EDU_DATES_KEY = "_check_dates";
+
+  function eduCheckDates(checklist) {
+    var raw = checklist ? checklist[EDU_DATES_KEY] : null;
+    var out = {};
+    if (!raw || typeof raw !== "object") return out;
+    Object.keys(raw).forEach(function (id) {
+      var v = String(raw[id] || "");
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) out[id] = v;
+    });
+    return out;
+  }
+
+  // 2026-12-07 → 12.07 (올해) / 25.12.07 (다른 해)
+  function eduCheckDateShort(key) {
+    var k = String(key || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return "";
+    var thisYear = String(new Date().getFullYear());
+    return (k.slice(0, 4) === thisYear ? k.slice(5) : k.slice(2)).replace(/-/g, ".");
+  }
+
+  function eduCheckDateBadge(checklist, id) {
+    var d = eduCheckDates(checklist)[id];
+    if (!d) return "";
+    return '<span class="edu-date-badge" title="' + esc(d) + '">' + esc(eduCheckDateShort(d)) + '</span>';
+  }
+
+  // 강사가 고른 체크 날짜 — 화면 입력칸 → 마지막 선택 → 오늘(KST)
+  function eduCheckDateValue() {
+    var el = $("#eduCheckDate");
+    var v = el && el.value ? String(el.value) : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    return eduCheckDateInitial();
+  }
+
+  // 화면을 그릴 때 넣는 날짜 — 교육생을 바꾸면 다시 오늘로 돌아간다
+  function eduCheckDateInitial() {
+    if (edu.checkDate && /^\d{4}-\d{2}-\d{2}$/.test(edu.checkDate)) return edu.checkDate;
+    return todayKey();
   }
 
   function eduPoolInnerHtml(entity, editable) {
@@ -4037,6 +4087,7 @@
           + '<input type="checkbox" data-edu-check="' + esc(it.id) + '"' + (checklist[it.id] ? ' checked' : '') + '>'
           + '<span class="edu-item-name">' + esc(it.name)
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
+          + eduCheckDateBadge(checklist, it.id)
           + '</label>';
       }).join("");
       return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
@@ -4068,13 +4119,17 @@
       + eduPoolBarHtml(s, true)
       + eduStudentDocsHtml(s)
       + '<div class="edu-progress"><i style="width:' + pct + '%"></i><span id="eduProgressText">' + pct + '% · ' + done + '/' + total + '</span></div>'
+      + '<div class="edu-checkdate-bar">'
+      + '<label class="edu-checkdate-field"><span>체크 날짜</span>'
+      + '<input class="field" id="eduCheckDate" type="date" value="' + esc(eduCheckDateInitial()) + '"></label>'
+      + '</div>'
       + '<div id="eduChecklist">' + groups + '</div>'
       + '<div class="edu-notes-compact">'
       + '<input class="field" id="eduNotes" type="text" maxlength="200" placeholder="강사 메모 (비공개)" value="' + esc(s.notes || "") + '">'
       + '</div>'
       + '<div class="edu-save-row">'
       + '<span class="edu-mini" id="eduSaveState">' + esc(edu.saveState || "") + '</span>'
-      + '<button type="button" class="btn-primary btn-small" data-edu-act="save-progress">저장</button>'
+      + '<button type="button" class="btn-primary btn-small edu-save-btn" data-edu-act="save-progress">저장</button>'
       + '</div>'
       + '</div>';
   }
@@ -5200,6 +5255,7 @@
           + '<span class="edu-tick">' + (checklist[it.id] ? '<svg><use href="#i-check"/></svg>' : '') + '</span>'
           + '<span class="edu-item-name">' + esc(it.name)
           + (it.hint ? '<em>' + esc(it.hint) + '</em>' : '') + '</span>'
+          + eduCheckDateBadge(checklist, it.id)
           + '</div>';
       }).join("");
       return '<details class="edu-group" data-edu-key="group-' + idx + '"' + (idx === 0 ? ' open' : '') + '>'
@@ -5699,13 +5755,23 @@
   }
 
   // 강사 — 성취표 저장
+  // 체크된 항목은 true 로, 그 항목의 날짜는 `_check_dates` 전용 키에 담는다 (v1.7.3)
   function eduGatherProgress() {
+    var s = eduSelectedStudent();
+    var prevDates = eduCheckDates(s && s.checklist);
+    var pickDate = eduCheckDateValue();
     var checklist = {};
+    var dates = {};
     $$('#eduChecklist input[type="checkbox"]').forEach(function (cb) {
-      if (cb.checked) checklist[cb.getAttribute("data-edu-check")] = true;
+      if (!cb.checked) return;
+      var id = cb.getAttribute("data-edu-check");
+      checklist[id] = true;
+      // 이미 날짜가 있으면 유지, 처음 체크하는 항목은 고른 날짜(기본 오늘)로 기록
+      dates[id] = prevDates[id] || pickDate;
     });
+    if (Object.keys(dates).length) checklist[EDU_DATES_KEY] = dates;
     // 수영장 수업 회차는 checklist 전용 키에 따로 보관해 함께 저장한다.
-    var sessions = eduPoolSessions(eduSelectedStudent());
+    var sessions = eduPoolSessions(s);
     if (sessions.length) checklist[EDU_POOL_KEY] = sessions;
     var theory = $("#eduTheoryDone");
     var theoryAt = $("#eduTheoryAt");
@@ -5751,10 +5817,90 @@
     edu.saveTimer = setTimeout(function () { eduSaveProgress(); }, 600);
   }
 
-  async function eduSaveProgress() {
+  // 저장 버튼 표시 — 저장 중… / ✓ 저장됨 / 저장 (v1.7.3)
+  function eduSaveBtnState(mode) {
+    $$('[data-edu-act="save-progress"]').forEach(function (btn) {
+      btn.classList.toggle("is-saving", mode === "saving");
+      btn.classList.toggle("is-saved", mode === "saved");
+      btn.disabled = mode === "saving";
+      btn.setAttribute("aria-busy", mode === "saving" ? "true" : "false");
+      btn.textContent = mode === "saving" ? "저장 중…" : (mode === "saved" ? "✓ 저장됨" : "저장");
+    });
+  }
+
+  // 저장 후 화면의 날짜 배지를 제자리에서 다시 그린다 (목록을 다시 그리지 않음)
+  function eduPaintCheckDates(checklist) {
+    var host = $("#eduChecklist");
+    if (!host) return;
+    var dates = eduCheckDates(checklist);
+    $$('input[data-edu-check]', host).forEach(function (cb) {
+      var row = cb.closest(".edu-item");
+      if (!row) return;
+      var id = cb.getAttribute("data-edu-check");
+      var badge = $(".edu-date-badge", row);
+      var text = cb.checked ? eduCheckDateShort(dates[id]) : "";
+      if (!text) { if (badge) badge.parentNode.removeChild(badge); return; }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "edu-date-badge";
+        row.appendChild(badge);
+      }
+      badge.textContent = text;
+      badge.title = dates[id];
+    });
+  }
+
+  // 방금 날짜가 기록된 항목을 잠깐 반짝여 "제대로 저장됐다"를 한눈에 보이게 한다
+  function eduFlashDates(ids) {
+    var host = $("#eduChecklist");
+    if (!host) return;
+    var list = (ids || []).filter(function (id) { return !!id; });
+    if (!list.length) {
+      var card = host.closest(".edu-card");
+      if (!card) return;
+      card.classList.remove("is-saved-flash");
+      void card.offsetWidth;
+      card.classList.add("is-saved-flash");
+      setTimeout(function () { card.classList.remove("is-saved-flash"); }, 1500);
+      return;
+    }
+    list.forEach(function (id) {
+      var cb = host.querySelector('input[data-edu-check="' + String(id).replace(/"/g, "") + '"]');
+      var row = cb && cb.closest(".edu-item");
+      if (!row) return;
+      row.classList.remove("is-saved-flash");
+      void row.offsetWidth;
+      row.classList.add("is-saved-flash");
+      setTimeout(function () { row.classList.remove("is-saved-flash"); }, 1600);
+    });
+  }
+
+  async function eduSaveProgress(opts) {
+    var manual = !!(opts && opts.manual);
+    clearTimeout(edu.saveTimer);
+    edu.saveTimer = null;
+    // 저장 중에 들어온 요청은 한 번만 이어서 처리한다
+    if (edu.saving) {
+      edu.saveQueued = true;
+      edu.saveQueuedManual = edu.saveQueuedManual || manual;
+      return;
+    }
     var s = eduSelectedStudent();
-    if (!s || !eduNeedSb()) return;
+    if (!s || !eduNeedSb()) {
+      if (manual) { eduSaveBtnState("idle"); toast("클라우드에 연결하지 못했어요."); }
+      return;
+    }
+    var beforeDates = eduCheckDates(s.checklist);
     var state = eduGatherProgress();
+    var afterDates = eduCheckDates(state.checklist);
+    // 이번 저장으로 처음 날짜가 기록된(또는 날짜가 바뀐) 항목
+    var fresh = Object.keys(afterDates).filter(function (id) { return afterDates[id] !== beforeDates[id]; });
+    edu.saving = true;
+    var stateEl = $("#eduSaveState");
+    if (manual) {
+      eduSaveBtnState("saving");
+      if (stateEl) stateEl.textContent = "저장 중…";
+    }
     try {
       var res = await sb.rpc("admin_save_student_progress", {
         p_id: s.id,
@@ -5767,12 +5913,30 @@
       s.theory_done = state.theoryDone;
       s.theory_at = state.theoryAt;
       edu.saveState = "저장됨 · " + eduNowClock();
-      var stateEl = $("#eduSaveState");
       if (stateEl) stateEl.textContent = edu.saveState;
+      eduPaintCheckDates(state.checklist);
+      // 방금 저장한 상태를 그린 상태로 기억해 두어, 폴링이 같은 데이터로 다시 그리지 않게 한다
+      edu.lastRenderSig = eduDataSig();
+      if (manual) {
+        eduSaveBtnState("saved");
+        clearTimeout(edu.savedTimer);
+        edu.savedTimer = setTimeout(function () { eduSaveBtnState("idle"); }, 1800);
+        toast("성취표를 저장했어요.");
+        eduFlashDates(fresh);
+      }
     } catch (err) {
-      var stateEl2 = $("#eduSaveState");
-      if (stateEl2) stateEl2.textContent = "저장 실패 · " + eduErrorText(err);
+      if (stateEl) stateEl.textContent = "저장 실패 · " + eduErrorText(err);
+      eduSaveBtnState("idle");
       toast("성취표를 저장하지 못했어요: " + eduErrorText(err));
+    } finally {
+      edu.saving = false;
+      if (edu.saveQueued) {
+        var again = edu.saveQueuedManual;
+        edu.saveQueued = false;
+        edu.saveQueuedManual = false;
+        if (again) eduSaveProgress({ manual: true });
+        else eduQueueSave();
+      }
     }
   }
 
@@ -5954,6 +6118,7 @@
       var wasAddOpen = edu.addOpen;
       edu.studentId = pickId;
       edu.addOpen = false;
+      edu.checkDate = "";
       edu.saveState = "";
       lsSet("sfd.eduStudent", pickId);
       // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
@@ -5974,7 +6139,7 @@
       return;
     }
     if (act === "add-student") { eduAddStudent(); return; }
-    if (act === "save-progress") { eduSaveProgress(); return; }
+    if (act === "save-progress") { eduSaveProgress({ manual: true }); return; }
     if (act === "pool-toggle") {
       eduTogglePoolSession(parseInt(el.getAttribute("data-n"), 10));
       return;
@@ -6035,6 +6200,10 @@
     if (t.hasAttribute && t.hasAttribute("data-edu-check")) {
       eduUpdateProgressBar();
       eduQueueSave();
+      return;
+    }
+    if (t.id === "eduCheckDate") {
+      edu.checkDate = /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || "")) ? t.value : "";
       return;
     }
     if (t.id === "eduTheoryDone") {
