@@ -6351,8 +6351,11 @@
     if (!s) return;
     var sessions = eduPoolSessions(s);
     if (sessions.indexOf(n) < 0) return;
+    var v = String(value || "");
+    // 날짜칸을 지우면 날짜도 지운다. 다만 입력 중간값(연도만 친 상태 등)은 건드리지 않는다 (v1.7.5)
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
     var dates = eduPoolDates(s.checklist);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) dates[n] = String(value);
+    if (v) dates[n] = v;
     else delete dates[n];
     eduPoolWriteLocal(s, sessions, dates);
     // 입력 중인 칸은 건드리지 않고, 칩의 날짜 배지만 다시 그린다
