@@ -4506,15 +4506,60 @@ svg {
 .edu-manual-ver { flex: none; font-size: 10.5px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .edu-manual-caret { width: 14px; height: 14px; flex: none; color: var(--ink-3); }
 
-/* 강사 — AIDA1~4 교재 한 줄 */
+/* 교육생 — 교재·매뉴얼 두 버튼을 한 줄로 (v1.7.7) */
+.edu-book-row { display: flex; align-items: stretch; gap: 6px; margin-top: 9px; }
+.edu-book-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.edu-book-btn:active { background: var(--surface-3); }
+.edu-book-ico { width: 15px; height: 15px; flex: none; color: var(--teal); }
+.edu-book-txt {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edu-book-ver {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edu-book-btn.is-manual .edu-book-ico { color: var(--amber); }
+
+/* 강사 — AIDA1~4 교재 줄 + 매뉴얼 줄 (v1.7.7) */
 .edu-manual-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 0 9px;
+  margin: 2px 0 4px;
   padding-top: 7px;
   border-top: 1px solid var(--line);
 }
+.edu-manual-bar.is-manual { margin: 0 0 9px; padding-top: 0; border-top: 0; }
 .edu-manual-label {
   display: inline-flex;
   align-items: center;
@@ -4540,6 +4585,8 @@ svg {
   -webkit-tap-highlight-color: transparent;
 }
 .edu-manual-chip.is-active { border-color: var(--teal); background: var(--teal-soft); color: var(--ink); }
+.edu-manual-bar.is-manual .edu-manual-ico { color: var(--amber); }
+.edu-manual-chip.is-manual.is-active { border-color: var(--amber); background: rgba(78, 168, 222, 0.14); color: var(--ink); }
 
 /* 강사 — 선택한 교육생 과정 옆 작은 교재 버튼 */
 .edu-editor-acts { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -4560,6 +4607,8 @@ svg {
   -webkit-tap-highlight-color: transparent;
 }
 .edu-manual-mini .edu-manual-ico { width: 13px; height: 13px; }
+.edu-manual-mini + .edu-manual-mini { margin-left: 0; }
+.edu-manual-mini.is-manual .edu-manual-ico { color: var(--amber); }
 
 
 /* 수영장 회차 스텝 — 누를 수 있는 버튼이 아니라 진행 흐름으로 (v1.6.9) */

@@ -2874,17 +2874,26 @@
   // =========================================================
   var EDU_LEVELS = ["AIDA2", "AIDA3", "AIDA4"];
 
-  // 레벨별 교재 (v1.7.6) — Supabase Storage 비공개 버킷 `manuals`에 올린 PDF를
+  // 레벨별 교재·공식 매뉴얼 (v1.7.6 · v1.7.7) — Supabase Storage 비공개 버킷 `manuals`에 올린 PDF를
   // 로그인한 교육생·강사에게만 Signed URL(1시간)로 열어 준다. 파일을 바꾸면 파일명의 버전을 올린다.
+  //  · EDU_MANUALS          : 교육자료(수정본) — 수업에 쓰는 배포본
+  //  · EDU_MANUAL_OFFICIAL  : AIDA 공식 매뉴얼(Manual) — 원서
+  //  AIDA1은 공식 매뉴얼이 곧 교육자료라 두 버튼이 같은 파일을 연다(파일 중복 업로드 없음).
   var EDU_MANUALS = {
     AIDA1: { file: "AIDA1_v1.01.02KR.pdf", ver: "v1.01.02KR 2019", name: "프리다이빙 입문" },
     AIDA2: { file: "AIDA2_v1.02.00KR.pdf", ver: "v1.02.00KR 2019", name: "프리다이버 과정" },
     AIDA3: { file: "AIDA3_v1.03.00KR.pdf", ver: "v1.03.00KR 2019", name: "중급 프리다이버" },
     AIDA4: { file: "AIDA4_v1.01.00KR.pdf", ver: "v1.01.00KR 2019", name: "마스터 프리다이버" }
   };
+  var EDU_MANUAL_OFFICIAL = {
+    AIDA1: { file: "AIDA1_v1.01.02KR.pdf", ver: "v1.01.02KR 2019", name: "프리다이빙 입문", same: true },
+    AIDA2: { file: "AIDA2_Manual_v1.03.00KR.pdf", ver: "v1.03.00KR 2019", name: "프리다이버 과정" },
+    AIDA3: { file: "AIDA3_Manual_v1.03.00KR.pdf", ver: "v1.03.00KR 2019", name: "중급 프리다이버" },
+    AIDA4: { file: "AIDA4_Manual_v1.02.00KR.pdf", ver: "v1.02.00KR 2019", name: "마스터 프리다이버" }
+  };
   var EDU_MANUAL_BUCKET = "manuals";
-  var eduManualLinks = {};   // 레벨 → { url, exp }
-  var eduManualPending = {}; // 레벨 → Promise (같은 레벨을 연달아 눌러도 요청은 한 번만)
+  var eduManualLinks = {};   // 파일명 → { url, exp }
+  var eduManualPending = {}; // 파일명 → Promise (같은 파일을 연달아 눌러도 요청은 한 번만)
 
   // 공휴일 — 양력 고정 공휴일. 음력 공휴일(설날·추석·부처님오신날)은
   // 강사가 '휴무일 · 신청 불가'에 직접 추가하면 주말 요금·3부 미운영이 적용됩니다.
@@ -5502,16 +5511,23 @@
       + '</div>';
   }
 
-  // ---------- 레벨별 교재 보기 (v1.7.6) ----------
-  function eduManualInfo(level) {
-    return EDU_MANUALS[String(level || "").toUpperCase()] || null;
+  // ---------- 레벨별 교재·공식 매뉴얼 보기 (v1.7.6 → v1.7.7) ----------
+  // kind: "course" = 교육자료(수정본) · "manual" = AIDA 공식 매뉴얼
+  function eduBookSet(kind) { return String(kind) === "manual" ? EDU_MANUAL_OFFICIAL : EDU_MANUALS; }
+  function eduBookLabel(kind) { return String(kind) === "manual" ? "매뉴얼" : "교재"; }
+  function eduBookIcon(kind) { return String(kind) === "manual" ? "i-doc" : "i-book"; }
+  // 버튼 안에서는 연도를 빼고 판 번호만 보인다(v1.03.00KR). 연도는 title·다른 안내에 남긴다.
+  function eduShortVer(ver) { return String(ver || "").replace(/\s+\d{4}$/, ""); }
+
+  function eduManualInfo(level, kind) {
+    return eduBookSet(kind)[String(level || "").toUpperCase()] || null;
   }
 
   // Signed URL은 1시간짜리라 50분 동안은 다시 받지 않고 그대로 쓴다.
-  function eduManualUrl(level) {
-    var key = String(level || "").toUpperCase();
-    var info = eduManualInfo(key);
+  function eduManualUrl(level, kind) {
+    var info = eduManualInfo(level, kind);
     if (!info) return Promise.reject(new Error("no-manual"));
+    var key = info.file;
     var cached = eduManualLinks[key];
     if (cached && cached.exp > Date.now() + 60000) return Promise.resolve(cached.url);
     if (eduManualPending[key]) return eduManualPending[key];
@@ -5533,68 +5549,86 @@
 
   // 누른 그 순간에 빈 창을 먼저 열고, 주소를 받은 뒤 그 창으로 PDF를 띄운다.
   // (iOS 홈 화면 앱에서는 주소를 받은 뒤에 window.open하면 팝업이 막힘 — v1.7.6)
-  function eduOpenManual(level) {
-    var info = eduManualInfo(level);
-    if (!info) { toast("교재를 찾지 못했어요."); return; }
+  function eduOpenManual(level, kind) {
+    var info = eduManualInfo(level, kind);
+    var label = eduBookLabel(kind);
+    var obj = label + (String(kind) === "manual" ? "을" : "를");
+    if (!info) { toast(obj + " 찾지 못했어요."); return; }
     if (!eduNeedSb()) { toast("클라우드에 연결하지 못했어요."); return; }
     var win = null;
     try { win = window.open("", "_blank"); } catch (e) { win = null; }
     if (win && win.document) {
       try {
-        win.document.title = "교재를 불러오는 중…";
+        win.document.title = obj + " 불러오는 중…";
         win.document.body.style.margin = "0";
         win.document.body.innerHTML = '<p style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;'
-          + 'padding:28px 20px;font-size:15px;color:#555">교재를 불러오는 중…</p>';
+          + 'padding:28px 20px;font-size:15px;color:#555">' + obj + ' 불러오는 중…</p>';
       } catch (e) { /* 다른 창의 문서는 건드릴 수 없다 — 그대로 둔다 */ }
     }
-    eduManualUrl(level).then(function (url) {
+    eduManualUrl(level, kind).then(function (url) {
       if (win && !win.closed) win.location.replace(url);
       else window.location.href = url;   // 새 창이 막혔으면 이 창에서 바로 연다(뒤로 가면 앱으로 돌아옴)
     }).catch(function (err) {
       if (win && !win.closed) win.close();
-      if (window.console) console.warn("manual open failed", err);
-      toast("교재를 열지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+      if (window.console) console.warn("manual open failed", kind, err);
+      toast(obj + " 열지 못했어요. 잠시 뒤 다시 눌러 주세요.");
     });
   }
 
-  // 교육생 — 내 과정 카드 안의 교재 한 줄
-  function eduManualRowHtml(level) {
-    var info = eduManualInfo(level);
-    if (!info) return "";
-    var lv = String(level).toUpperCase();
-    return '<button type="button" class="edu-manual-row" data-edu-act="open-manual" data-level="' + esc(lv) + '"'
-      + ' title="' + esc(lv + " 교재 " + info.ver) + '">'
-      + '<svg class="edu-manual-ico" aria-hidden="true"><use href="#i-book"/></svg>'
-      + '<span class="edu-manual-txt">' + esc(lv) + ' 교재 보기</span>'
-      + '<span class="edu-manual-ver">' + esc(info.ver) + '</span>'
-      + '<svg class="edu-manual-caret" aria-hidden="true"><use href="#i-right"/></svg>'
-      + '</button>';
+  // 교육생 — 내 과정 카드 아래 교재·매뉴얼 두 버튼을 한 줄로 (v1.7.7)
+  function eduBookRowHtml(level) {
+    var lv = String(level || "").toUpperCase();
+    function btn(kind) {
+      var info = eduManualInfo(lv, kind);
+      if (!info) return "";
+      var label = eduBookLabel(kind);
+      return '<button type="button" class="edu-book-btn is-' + kind + '"'
+        + ' data-edu-act="open-manual" data-level="' + esc(lv) + '" data-kind="' + kind + '"'
+        + ' title="' + esc(lv + " " + label + " " + info.ver + (info.same ? " · 교육자료와 같은 책" : "")) + '">'
+        + '<svg class="edu-book-ico" aria-hidden="true"><use href="#' + eduBookIcon(kind) + '"/></svg>'
+        + '<span class="edu-book-txt">' + esc(lv) + ' ' + esc(label) + '</span>'
+        + '<span class="edu-book-ver">' + esc(eduShortVer(info.ver)) + '</span>'
+        + '</button>';
+    }
+    var row = btn("course") + btn("manual");
+    return row ? '<div class="edu-book-row">' + row + '</div>' : "";
   }
 
-  // 강사 — 교재 네 권을 한 줄로
+  // 강사 — 교재 네 권 · 매뉴얼 네 권을 두 줄로
   function eduManualBarHtml(activeLevel) {
     var on = String(activeLevel || "").toUpperCase();
-    var chips = ["AIDA1", "AIDA2", "AIDA3", "AIDA4"].map(function (lv) {
-      var info = eduManualInfo(lv);
-      if (!info) return "";
-      return '<button type="button" class="edu-manual-chip' + (lv === on ? ' is-active' : '') + '"'
-        + ' data-edu-act="open-manual" data-level="' + esc(lv) + '"'
-        + ' title="' + esc(lv + " 교재 " + info.ver) + '">' + esc(lv) + '</button>';
-    }).join("");
-    return '<div class="edu-manual-bar">'
-      + '<span class="edu-manual-label"><svg class="edu-manual-ico" aria-hidden="true"><use href="#i-book"/></svg>교재</span>'
-      + '<span class="edu-manual-chips">' + chips + '</span>'
-      + '</div>';
+    function row(kind) {
+      var set = eduBookSet(kind);
+      var label = eduBookLabel(kind);
+      var chips = ["AIDA1", "AIDA2", "AIDA3", "AIDA4"].map(function (lv) {
+        var info = set[lv];
+        if (!info) return "";
+        return '<button type="button" class="edu-manual-chip is-' + kind + (lv === on ? ' is-active' : '') + '"'
+          + ' data-edu-act="open-manual" data-level="' + esc(lv) + '" data-kind="' + kind + '"'
+          + ' title="' + esc(lv + " " + label + " " + info.ver + (info.same ? " · 교육자료와 같은 책" : "")) + '">'
+          + esc(lv) + '</button>';
+      }).join("");
+      return '<div class="edu-manual-bar is-' + kind + '">'
+        + '<span class="edu-manual-label"><svg class="edu-manual-ico" aria-hidden="true"><use href="#' + eduBookIcon(kind) + '"/></svg>' + esc(label) + '</span>'
+        + '<span class="edu-manual-chips">' + chips + '</span>'
+        + '</div>';
+    }
+    return row("course") + row("manual");
   }
 
-  // 강사 — 선택한 교육생 과정 옆의 작은 교재 버튼
+  // 강사 — 선택한 교육생 과정 옆의 작은 교재·매뉴얼 버튼
   function eduManualMiniHtml(level) {
-    var info = eduManualInfo(level);
-    if (!info) return "";
-    var lv = String(level).toUpperCase();
-    return '<button type="button" class="edu-manual-mini" data-edu-act="open-manual" data-level="' + esc(lv) + '"'
-      + ' title="' + esc(lv + " 교재 " + info.ver) + '">'
-      + '<svg class="edu-manual-ico" aria-hidden="true"><use href="#i-book"/></svg>' + esc(lv) + '</button>';
+    var lv = String(level || "").toUpperCase();
+    function btn(kind) {
+      var info = eduManualInfo(lv, kind);
+      if (!info) return "";
+      var label = eduBookLabel(kind);
+      return '<button type="button" class="edu-manual-mini is-' + kind + '"'
+        + ' data-edu-act="open-manual" data-level="' + esc(lv) + '" data-kind="' + kind + '"'
+        + ' title="' + esc(lv + " " + label + " " + info.ver + (info.same ? " · 교육자료와 같은 책" : "")) + '">'
+        + '<svg class="edu-manual-ico" aria-hidden="true"><use href="#' + eduBookIcon(kind) + '"/></svg>' + esc(label) + '</button>';
+    }
+    return btn("course") + btn("manual");
   }
 
   // 내 과정 — 이름 · 과정명 · 시작일 한 줄로 끝낸다 (v1.6.9)
@@ -5615,7 +5649,7 @@
       + '</h2>'
       + '<button type="button" class="link-btn" data-edu-act="change-level">과정 변경</button>'
       + '</div>'
-      + eduManualRowHtml(level)
+      + eduBookRowHtml(level)
       + '</div>';
   }
 
@@ -6589,7 +6623,7 @@
     var act = el.getAttribute("data-edu-act");
     if (act === "login") { openAccountSheet("signin"); return; }
     if (act === "reload") { edu.loaded = false; eduLoad(true); return; }
-    if (act === "open-manual") { eduOpenManual(el.getAttribute("data-level")); return; }
+    if (act === "open-manual") { eduOpenManual(el.getAttribute("data-level"), el.getAttribute("data-kind")); return; }
     if (act === "open-doc") {
       var openType = el.getAttribute("data-type");
       var ownDoc = docOwn(openType);
