@@ -4483,6 +4483,85 @@ svg {
 }
 .edu-course-desc { font-size: 11.5px; color: var(--ink-2); line-height: 1.4; }
 
+/* 레벨별 교재 (v1.7.6) — 한 줄·낮은 높이로 */
+.edu-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 9px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.edu-manual-row:active { background: var(--surface-3); }
+.edu-manual-ico { width: 15px; height: 15px; flex: none; color: var(--teal); }
+.edu-manual-txt { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; letter-spacing: -0.01em; }
+.edu-manual-ver { flex: none; font-size: 10.5px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.edu-manual-caret { width: 14px; height: 14px; flex: none; color: var(--ink-3); }
+
+/* 강사 — AIDA1~4 교재 한 줄 */
+.edu-manual-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 9px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.edu-manual-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.edu-manual-chips { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.edu-manual-chips::-webkit-scrollbar { display: none; }
+.edu-manual-chip {
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.edu-manual-chip.is-active { border-color: var(--teal); background: var(--teal-soft); color: var(--ink); }
+
+/* 강사 — 선택한 교육생 과정 옆 작은 교재 버튼 */
+.edu-editor-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.edu-manual-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.edu-manual-mini .edu-manual-ico { width: 13px; height: 13px; }
+
+
 /* 수영장 회차 스텝 — 누를 수 있는 버튼이 아니라 진행 흐름으로 (v1.6.9) */
 .edu-steps {
   list-style: none;
