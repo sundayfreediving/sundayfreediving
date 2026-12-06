@@ -396,3 +396,19 @@ npm install @capacitor/local-notifications @capacitor/push-notifications @capaci
 ---
 
 문의: 선데이프리다이빙 · sundayfreediving@gmail.com
+
+---
+
+## 11. AIDA 바로 로그인 (v1.7.2)
+
+교육생은 앱에 따로 가입하지 않아도 **AIDA EOS 이메일·비밀번호**만 넣으면 로그인됩니다.
+EOS는 브라우저에서 바로 호출할 수 없어(CORS·세션 쿠키) Supabase Edge Function이 대신 확인합니다.
+
+- 함수: `supabase/functions/aida-login/index.ts` (프로젝트 `zkasgmwpxvselxksdkez`, `verify_jwt: false`)
+- 흐름: `GET eos.aidainternational.org/Login`(세션 쿠키) → `POST /fetch/fetch_check_login.php`(email·password) →
+  성공 시 Supabase 유저 확보(없으면 `admin/users`로 생성) → `admin/generate_link`(magiclink)의 `hashed_token` 반환
+- 앱: `sb.auth.verifyOtp({ token_hash, type: "magiclink" })` 로 즉시 세션 수립. AIDA 확인이 안 될 때만 기존 앱 비밀번호 로그인을 1회 시도합니다.
+- 비밀번호는 저장하지 않고, 함수 로그에도 남기지 않습니다.
+- 배포(수정 시): Supabase Management API
+  `POST /v1/projects/zkasgmwpxvselxksdkez/functions/deploy?slug=aida-login` (multipart: `metadata` + `file=index.ts`),
+  개인 액세스 토큰이 필요합니다(계정 → Access Tokens).

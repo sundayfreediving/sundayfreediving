@@ -158,14 +158,16 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, code: "bad_request", message: "JSON 본문이 필요해요." }, 400);
   }
 
-  const email = String(payload?.email ?? "").trim().toLowerCase();
+  const emailRaw = String(payload?.email ?? "").trim();
+  // Supabase 계정 키로는 소문자, EOS에는 입력한 그대로 보낸다.
+  const email = emailRaw.toLowerCase();
   const password = String(payload?.password ?? "");
   if (!email || !email.includes("@") || !password) {
     return json({ ok: false, code: "missing_fields", message: "AIDA 이메일과 비밀번호를 모두 넣어 주세요." }, 400);
   }
 
   // 1) AIDA EOS 확인
-  const eos = await eosLogin(email, password);
+  const eos = await eosLogin(emailRaw, password);
   if (!eos.ok) {
     const low = eos.message.toLowerCase();
     let code = "eos_error";
