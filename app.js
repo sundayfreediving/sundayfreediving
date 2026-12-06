@@ -2551,6 +2551,42 @@
     return msg;
   }
 
+  // ---------- AIDA 바로 로그인 (v1.7.2) ----------
+  // 서버(Edge Function `aida-login`)가 AIDA EOS에 대신 로그인해 보고,
+  // 성공하면 앱 세션용 magiclink 토큰을 돌려준다. 회원가입이 필요 없다.
+  function aidaLoginUrl() {
+    return String(CFG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/aida-login";
+  }
+
+  async function aidaLoginRequest(email, pw) {
+    var headers = { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY };
+    if (CFG.SUPABASE_ANON_KEY) headers.Authorization = "Bearer " + CFG.SUPABASE_ANON_KEY;
+    var res;
+    try {
+      res = await fetch(aidaLoginUrl(), {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ email: email, password: pw })
+      });
+    } catch (err) {
+      return { ok: false, code: "network", message: "인터넷 연결을 확인해 주세요." };
+    }
+    var data = null;
+    try { data = await res.json(); } catch (err) { data = null; }
+    if (!data) return { ok: false, code: "server_error", message: "로그인 서버가 응답하지 않았어요. 잠시 후 다시 시도해 주세요." };
+    data.ok = !!data.ok;
+    return data;
+  }
+
+  function aidaErrorText(r) {
+    if (!r) return "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    if (r.code === "locked") return "AIDA 로그인이 잠시 잠겨 있어요. 8분 뒤에 다시 시도해 주세요.";
+    if (r.code === "invalid_credentials") return "AIDA 이메일이나 비밀번호가 맞지 않아요.";
+    if (r.code === "missing_fields") return r.message || "AIDA 이메일과 비밀번호를 모두 넣어 주세요.";
+    if (r.code === "network") return "인터넷 연결을 확인해 주세요.";
+    return r.message || "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+  }
+
   function accountSheetHtml(mode) {
     if (!cloudConfigured()) {
       return '<p class="sheet-text">기기 간 동기화는 클라우드(Supabase)에 연결된 상태에서만 쓸 수 있어요.</p>';
@@ -2579,10 +2615,11 @@
         + '<p class="acc-sub">기록이 바뀌면 자동으로 올라가고, 다른 기기에서 바꾼 값은 앱으로 돌아올 때 받아옵니다. <b>아이폰 · 아이패드 · 맥북</b> 어디서든 그대로 이어져요.</p>';
     }
 
-    var fields = '<div class="form-row"><label for="accEmail">이메일</label>'
+    var isSignUp = (mode === "signup");
+    var fields = '<div class="form-row"><label for="accEmail">' + (isSignUp ? "이메일" : "AIDA 이메일") + '</label>'
       + '<input id="accEmail" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></div>'
-      + '<div class="form-row"><label for="accPw">비밀번호</label>'
-      + '<input id="accPw" type="password" autocomplete="current-password" placeholder="6자 이상"></div>'
+      + '<div class="form-row"><label for="accPw">' + (isSignUp ? "비밀번호" : "AIDA 비밀번호") + '</label>'
+      + '<input id="accPw" type="password" autocomplete="current-password" placeholder="' + (isSignUp ? "6자 이상" : "AIDA 비밀번호") + '"></div>'
       + '<p class="acc-err" id="accErr" hidden></p>';
 
     if (mode === "signup") {
@@ -2602,17 +2639,16 @@
         + '<p class="acc-sub">이름·과정을 적으면 <b>교육 탭</b>의 내 과정성취표가 바로 만들어져요.</p>';
     }
 
-    return '<p class="sheet-text">같은 계정으로 로그인하면 다른 기기에서도 <b>내 기록이 그대로</b> 이어져요.</p>'
+    return '<p class="sheet-text"><b>AIDA 아이디(이메일)</b>와 <b>비밀번호</b>만 넣으면 따로 회원가입 없이 바로 로그인돼요.</p>'
       + fields
-      + '<div class="form-actions"><button type="button" class="btn-primary" id="accSignIn">로그인</button></div>'
-      + '<button type="button" class="acc-link" id="accToSignUp">계정이 없나요? 계정 만들기</button>'
-      + '<button type="button" class="acc-link" id="accReset">비밀번호를 잊었어요</button>'
-      + '<p class="acc-sub">로그인하지 않아도 앱은 그대로 쓸 수 있지만, 기록은 <b>이 기기에만</b> 남아요.</p>';
+      + '<div class="form-actions"><button type="button" class="btn-primary" id="accSignIn">AIDA로 바로 로그인</button></div>'
+      + '<p class="acc-sub">AIDA에 등록한 이메일로 로그인하면 <b>내 과정성취표·수업 신청·기록</b>이 그대로 이어져요.</p>'
+      + '<p class="acc-sub">AIDA 비밀번호가 기억나지 않으면 <b>eos.aidainternational.org</b>에서 찾을 수 있어요.</p>';
   }
 
   function openAccountSheet(mode) {
     var signedIn = !!account.userId;
-    openSheet(signedIn ? "내 계정 · 동기화" : "로그인 · 기기 동기화", accountSheetHtml(mode || "signin"));
+    openSheet(signedIn ? "내 계정 · 동기화" : "AIDA 로그인 · 기기 동기화", accountSheetHtml(mode || "signin"));
 
     var errEl = $("#accErr");
     function showErr(msg) {
@@ -2713,20 +2749,41 @@
     if (signInBtn) {
       var doSignIn = async function () {
         var c = readCreds();
-        if (!c.email || !c.pw) { showErr("이메일과 비밀번호를 입력해 주세요."); return; }
+        if (!c.email || !c.pw) { showErr("AIDA 이메일과 비밀번호를 모두 넣어 주세요."); return; }
         showErr("");
         signInBtn.disabled = true;
         signInBtn.textContent = "로그인 중…";
         try {
           if (!(await ensureSb())) throw new Error("클라우드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
-          var res = await sb.auth.signInWithPassword({ email: c.email, password: c.pw });
-          if (res.error) throw res.error;
-          account.announce = true;
-          closeSheet();
+
+          // 1) AIDA 계정으로 먼저 확인한다 (회원가입 없이 바로 로그인)
+          var aida = await aidaLoginRequest(c.email, c.pw);
+          if (aida && aida.ok && aida.token_hash) {
+            var otp = await sb.auth.verifyOtp({ token_hash: aida.token_hash, type: "magiclink" });
+            if (otp.error) throw otp.error;
+            account.announce = true;
+            closeSheet();
+            toast("AIDA 계정으로 로그인했어요");
+            return;
+          }
+
+          // 2) AIDA 확인이 안 되면, 예전에 앱에서 만든 계정인지 한 번만 더 확인한다.
+          if (aida && (aida.code === "invalid_credentials" || aida.code === "eos_error")) {
+            var legacy = await sb.auth.signInWithPassword({ email: c.email, password: c.pw });
+            if (!legacy.error) {
+              account.announce = true;
+              closeSheet();
+              return;
+            }
+          }
+
+          showErr(aidaErrorText(aida));
+          signInBtn.disabled = false;
+          signInBtn.textContent = "AIDA로 바로 로그인";
         } catch (err) {
           showErr(authErrorText(err));
           signInBtn.disabled = false;
-          signInBtn.textContent = "로그인";
+          signInBtn.textContent = "AIDA로 바로 로그인";
         }
       };
       signInBtn.addEventListener("click", doSignIn);
@@ -3787,8 +3844,8 @@
     return '<div class="card edu-card edu-gate">'
       + '<div class="edu-gate-icon"><svg><use href="#i-edu"/></svg></div>'
       + '<h2 class="edu-gate-title">교육생 로그인</h2>'
-      + '<p class="edu-gate-text">AIDA에 등록한 <b>이메일</b>로 로그인하면 내 과정·과정성취표·수업 신청이 열려요. 처음이면 같은 화면에서 계정을 만들 수 있어요.</p>'
-      + '<button type="button" class="btn-primary edu-gate-btn" data-edu-act="login">로그인 · 계정 만들기</button>'
+      + '<p class="edu-gate-text">AIDA에 등록한 <b>이메일</b>과 <b>비밀번호</b>만 넣으면 회원가입 없이 바로 로그인돼요. 로그인하면 내 과정·과정성취표·수업 신청이 열려요.</p>'
+      + '<button type="button" class="btn-primary edu-gate-btn" data-edu-act="login">AIDA로 바로 로그인</button>'
       + '<p class="edu-note">로그인하지 않아도 앱의 다른 기능은 그대로 쓸 수 있어요.</p>'
       + '</div>';
   }
