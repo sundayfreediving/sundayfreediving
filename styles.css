@@ -4770,6 +4770,8 @@ svg {
   cursor: pointer;
 }
 .edu-group-body .edu-item:first-child { border-top: none; }
+.edu-item-wrap { display: block; }
+.edu-group-body .edu-item-wrap:first-child .edu-item { border-top: none; }
 .edu-item input[type="checkbox"] {
   flex: none;
   width: 17px;
@@ -4978,6 +4980,62 @@ svg {
   white-space: nowrap;
 }
 .edu-item.is-readonly .edu-date-badge { background: var(--surface-3); color: var(--ink-3); }
+
+/* 성취표 기록 수치 — STA·DYN·수심·점수 (v1.7.4) */
+.edu-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex: none;
+}
+.edu-badges .edu-date-badge { margin-left: 0; }
+.edu-value-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.edu-val-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 7px 27px;
+  margin-top: -3px;
+}
+.edu-val-row[hidden] { display: none; }
+.edu-val-input {
+  width: 48px;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.edu-val-input:focus {
+  outline: none;
+  border-color: var(--teal);
+  background: var(--surface);
+}
+.edu-val-unit {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.edu-mini.is-dirty { color: var(--teal); font-weight: 750; }
+.edu-save-btn.is-dirty { box-shadow: 0 0 0 2px var(--teal-soft); }
 .edu-save-btn.is-saving[disabled] { opacity: 1; }
 .edu-save-btn.is-saving { animation: eduSavePulse 0.9s ease-in-out infinite; }
 .edu-save-btn.is-saved {
