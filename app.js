@@ -3131,6 +3131,8 @@
     checkDate: "",
     // 이번 저장 전에 강사가 직접 누른 항목 — 예전에 체크돼 있던 항목에 오늘 날짜를 소급해 넣지 않기 위해 쓴다
     touched: {},
+    // 오늘 이 화면에서 날짜가 새로 붙은 항목 — 저장 버튼을 눌렀을 때 한 번 반짝여 보여 준다
+    pendingFlash: {},
     saving: false,
     saveQueued: false,
     saveQueuedManual: false,
@@ -5909,6 +5911,7 @@
     var afterDates = eduCheckDates(state.checklist);
     // 이번 저장으로 처음 날짜가 기록된(또는 날짜가 바뀐) 항목
     var fresh = Object.keys(afterDates).filter(function (id) { return afterDates[id] !== beforeDates[id]; });
+    fresh.forEach(function (id) { edu.pendingFlash[id] = true; });
     edu.saving = true;
     var stateEl = $("#eduSaveState");
     if (manual) {
@@ -5937,7 +5940,8 @@
         clearTimeout(edu.savedTimer);
         edu.savedTimer = setTimeout(function () { eduSaveBtnState("idle"); }, 1800);
         toast("성취표를 저장했어요.");
-        eduFlashDates(fresh);
+        eduFlashDates(Object.keys(edu.pendingFlash));
+        edu.pendingFlash = {};
       }
     } catch (err) {
       if (stateEl) stateEl.textContent = "저장 실패 · " + eduErrorText(err);
@@ -6135,6 +6139,7 @@
       edu.addOpen = false;
       edu.checkDate = "";
       edu.touched = {};
+      edu.pendingFlash = {};
       edu.saveState = "";
       lsSet("sfd.eduStudent", pickId);
       // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
