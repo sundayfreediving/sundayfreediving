@@ -5200,6 +5200,7 @@ svg {
 .edu-deposit-box strong { display: block; font-size: 13px; font-weight: 750; }
 .edu-deposit-box p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
 .edu-deposit-box b { color: var(--ink); }
+.edu-deposit-box .edu-deposit-total { font-size: 13.5px; font-weight: 800; color: var(--teal); white-space: nowrap; }
 .edu-chip.is-rent { color: #6b4bb5; background: rgba(124, 88, 200, 0.14); }
 .edu-chip.is-carpool { color: #1f6f8b; background: rgba(78, 168, 222, 0.16); }
 @media (prefers-color-scheme: dark) {
