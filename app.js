@@ -5195,9 +5195,9 @@
     var course = eduPreviewCourse() || edu.course;
     if (!course) return eduOnboardingHtml() + eduDocsCardHtml();
     var level = course.level || "AIDA2";
-    // v1.6.9 — 내 과정(한 줄) → 수업 전 서류 → 수영장 회차(이론·스텝·신청 현황) → 수업 신청 → 과정성취표
+    // v1.6.9 — 내 과정(한 줄) → 수업 전 서류 → 수영장 회차(이론·스텝·신청 현황) → 과정성취표 → 수업 신청 (v1.7.3)
     return eduMyCourseHtml(course) + eduDocsCardHtml() + eduPoolCardHtml(course)
-      + eduRequestFormHtml(course) + eduMyChecklistHtml(course);
+      + eduMyChecklistHtml(course) + eduRequestFormHtml(course);
   }
 
   function eduOnboardingHtml() {
@@ -5283,9 +5283,16 @@
       if (q.pool === "이론" && course && course.theory_done) return false;   // 이론을 마쳤으면 이론 신청은 숨김
       return eduPoolQuotaLeft(level, course, q.pool) > 0;
     }).map(function (q) { return q.pool; });
-    var lessonOpen = !next.complete && lessonPools.length > 0;
+    // 회차를 다 마쳤어도 수업 신청창은 계속 연다 — 추가 수업도 같은 창에서 신청 (v1.7.3)
+    if (!lessonPools.length && next.complete) {
+      plan.quota.forEach(function (q) {
+        if (q.pool === "이론") return;
+        if (lessonPools.indexOf(q.pool) < 0) lessonPools.push(q.pool);
+      });
+    }
+    var lessonOpen = lessonPools.length > 0;
 
-    // 수업 / 자율연습 — 정규 회차를 다 마쳤거나 다 신청했으면 자율연습으로 연다 (v1.7.0)
+    // 수업 / 자율연습 — 회차를 다 마쳤어도 수업창을 막지 않는다 (v1.7.3)
     if (edu.form.kind !== EDU_KIND_PRACTICE) edu.form.kind = EDU_KIND_LESSON;
     if (!lessonOpen) edu.form.kind = EDU_KIND_PRACTICE;
     var isPractice = edu.form.kind === EDU_KIND_PRACTICE;
@@ -5295,7 +5302,8 @@
     var notice = "";
     if (next.complete) {
       notice = '<div class="edu-next is-done"><span class="edu-next-tag">완료</span>'
-        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong></div>';
+        + '<strong>' + esc(level) + ' 수영장 ' + eduPoolTotal(level) + '회차를 모두 마쳤어요</strong>'
+        + '<span class="edu-next-sub">추가 수업도 신청할 수 있어요</span></div>';
     } else if (!lessonPools.length) {
       notice = '<p class="edu-note">과정 회차를 모두 신청했어요. 강사 확정을 기다려 주세요.</p>';
     }
