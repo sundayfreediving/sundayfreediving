@@ -10097,6 +10097,12 @@
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (swReloaded) return;
       swReloaded = true;
+      // v1.7.18 — 인트로가 도는 중이면 새로고침하지 않는다. 이 화면은 이미 새 문서다:
+      //  · 페이지 이동(index.html)은 sw.js 가 네트워크 우선(no-store)으로 받아 왔고,
+      //  · 에셋은 모두 ?v=1.7.18 새 주소라 예전 캐시에 없어 네트워크에서 받았다.
+      // 그래서 새 SW 로 갈아타도 다시 그릴 이유가 없고, 인트로 도중 새로고침은 다크 화면 위로
+      // 스타일 없는 페이지가 한 번 더 스쳐 지나가는 깜빡임을 만든다. 새 SW 는 다음 실행부터 쓴다.
+      if (document.documentElement.classList.contains("intro-on")) return;
       setTimeout(function () { window.location.reload(); }, 60);
     });
   }
@@ -10107,6 +10113,7 @@
   //  (0.24초 ease-out)로 부드럽게 나타나고, 잠깐 머문 뒤 오버레이가 통째로 0.28초
   //  페이드아웃하며 홈 화면을 드러낸다. 이동·scale·위치 보정이 없으므로 로고가
   //  위아래로 흔들릴 자리가 없다(두 화면에 걸쳐 두 번 그려지지 않는다).
+  //  · 첫 페인트 값은 index.html 인라인 크리티컬 CSS(v1.7.18)에도 같은 값으로 있다.
   //  · 홈 화면 그리기(startBoot)는 페이드아웃이 시작되는 순간 함께 시작해,
   //    오버레이가 사라질 때에는 이미 홈이 완성되어 있다(빈 화면 없음).
   //  · 등장 시간은 styles.css 의 @keyframes introMarkIn 과 같게 맞춘다.
