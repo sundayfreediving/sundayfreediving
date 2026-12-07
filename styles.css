@@ -140,12 +140,18 @@ svg {
   }
 }
 
-/* ---------- 시작 인트로 (v1.7.10) ----------
+/* ---------- 시작 인트로 (v1.7.11) ----------
    앱을 처음 열 때 로고가 화면 중앙에 잠깐 머물다가, 상단 바 로고 자리로
    옮겨 가며 앱이 드러난다. html.intro-on 은 index.html의 인라인 스크립트가
    첫 페인트 전에 붙이고, app.js가 애니메이션을 마치면 지운다.
+   v1.7.11 — 실기기 렉 제거:
+   · 움직이는 것은 transform · opacity 뿐(둘 다 컴포지터에서 처리). left/top/width/
+     border-radius/box-shadow 는 애니메이션 시작 전에 한 번만 정하고 그대로 둔다.
+   · 뒤에 깔던 340px radial-gradient 글로우 레이어를 없앴다(면적 큰 그라디언트의
+     매 프레임 리페인트가 모바일 GPU에 부담). 배경은 단색 한 겹.
+   · 로고 판은 오버레이 안에서 absolute — iOS의 겹친 fixed 요소 합성 문제를 피한다.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
-   · app.js가 어떤 이유로 못 돌아도 2.2초 뒤 스스로 걷힌다(아래 키프레임). */
+   · app.js가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
 .intro-splash { display: none; }
 
 html.intro-on .intro-splash {
@@ -156,7 +162,8 @@ html.intro-on .intro-splash {
   overflow: hidden;
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
-  animation: introFailsafe 0.3s ease 2.2s forwards;
+  contain: layout paint;
+  animation: introFailsafe 0.25s linear 2.6s forwards;
 }
 
 @keyframes introFailsafe {
@@ -169,29 +176,20 @@ html.intro-on .intro-splash {
   background: #0e1116;
 }
 
-.intro-splash-glow {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 340px;
-  height: 340px;
-  margin: -170px 0 0 -170px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(246, 184, 29, 0.20), rgba(246, 184, 29, 0.06) 58%, rgba(246, 184, 29, 0) 100%);
-  opacity: 0;
-}
-
 .intro-splash-logo {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
   background: #ffffff;
-  border: 4.6px solid rgba(246, 184, 29, 0.55);
-  border-radius: 34px;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+  border: 0 solid rgba(246, 184, 29, 0.55);
+  border-radius: 0;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+  /* 자리(크기·위치·테두리)를 잡기 전에는 보이지 않게 — app.js가 첫 애니메이션에서 켠다. */
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(1);
   transform-origin: center center;
   will-change: transform, opacity;
   backface-visibility: hidden;
