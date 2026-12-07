@@ -19,13 +19,16 @@ POSES.forEach(function(at){
   cell.appendChild(f); cell.appendChild(cap); row.appendChild(cell);
   f.onload = function(){
     var w = f.contentWindow, d = f.contentDocument;
-    try { clearTimeout(w.__introSafety); } catch(e) {}
+    try { w.clearTimeout(w.__introSafety); } catch(e) {}
     requestAnimationFrame(function(){
+      var splash = d.getElementById('introSplash');
       var anims = d.getAnimations ? d.getAnimations({subtree:true}) : [];
       anims.forEach(function(a){
         var t = (a.effect && a.effect.target) || null;
+        if (!t || !splash || !(splash === t || splash.contains(t))) return;
+        var isPlate = t.id === 'introSplashLogo';
         try { a.pause(); } catch(e) {}
-        try { a.currentTime = (t && t.id === 'introSplashLogo') ? at : 0; } catch(e) {}
+        try { a.currentTime = isPlate ? at : 0; } catch(e) {}
       });
       var plate = d.getElementById('introSplashLogo');
       var cs = plate ? w.getComputedStyle(plate) : null;
