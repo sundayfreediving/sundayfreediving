@@ -149,7 +149,7 @@ svg {
    그래서 앱을 켜면 ① 시스템 시작 화면(그냥 다크 화면) → ② 웹 인트로에서 필기체 로고가
    한 번 부드럽게 등장 → ③ 오버레이 페이드아웃 → 홈 화면 순서가 된다. 로고가 두 화면에
    걸쳐 두 번 그려지지 않으므로 위치가 위아래로 흔들리던 원인이 사라진다.
-   · 로고는 화면 정중앙에서 opacity 0 → 1 (0.24초 ease-out) 로만 나타난다.
+   · 로고는 화면 정중앙에서 opacity 0 → 1 (0.20초 ease-out) 로만 나타난다.
      transform·scale·이동이 없어 자리 흔들림 0.
    · 움직이는 건 불투명도 하나뿐이라 iOS 컴포지터에서 돌고, 애니메이션 중 레이아웃 측정이 없다.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
@@ -165,8 +165,7 @@ html.intro-on .intro-splash {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: #0e1116;
-  opacity: 1;
+  background: #0e1116;  opacity: 1;
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
   contain: layout paint;
@@ -181,7 +180,10 @@ html.intro-on .intro-splash {
    wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
    min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을
    기준(270px)에 맞춘다.
-   등장은 opacity 만: 0 → 1 (0.24초 ease-out). 이동·scale 이 없어 위치가 흔들릴 수 없다. */
+   등장은 opacity 만: 0 → 1 (0.20초 ease-out). 이동·scale 이 없어 위치가 흔들릴 수 없다.
+   v1.7.19 — 이 키프레임은 index.html <head> 인라인 <style> 로도 복사해 두었다. 그래야
+   styles.css 가 도착하기 전 첫 페인트부터 0.20초에 로고가 다 떠오른다. 두 사본의 길이·내용은
+   반드시 같게 유지한다. */
 .intro-splash-mark {
   display: block;
   width: calc(min(68vw, 270px) * 720 / 706);
@@ -192,7 +194,7 @@ html.intro-on .intro-splash {
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
-  animation: introMarkIn 0.24s ease-out forwards;
+  animation: introMarkIn 0.20s ease-out forwards;
 }
 
 @keyframes introMarkIn {

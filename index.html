@@ -8,26 +8,36 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.18" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.19" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.18">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.19">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png?v=1.7.18" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1320x2868.png?v=1.7.18" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png?v=1.7.18" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png?v=1.7.18" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png?v=1.7.18" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png?v=1.7.18" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png?v=1.7.18" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
-<link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png?v=1.7.18" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+<!-- iOS 시작 화면 (v1.7.19) — media 쿼리에 `screen and` 와 `(orientation: portrait)` 를 명시한다.
+     iOS 는 이 링크들을 '홈 화면에 추가' 하는 순간 읽어 가므로, 조건이 하나라도 어긋나면
+     매칭에 실패해 기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다. -->
+<link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png?v=1.7.19" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1320x2868.png?v=1.7.19" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png?v=1.7.19" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png?v=1.7.19" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png?v=1.7.19" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png?v=1.7.19" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png?v=1.7.19" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png?v=1.7.19" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<!-- iOS 26+ 홈 화면 앱은 상태바 뒤로 내용을 그리면 Liquid Glass 블러가 덮인다.
-     상태바 스타일 메타를 두지 않아야 페이지가 상태바 아래에서 시작하고 블러가 생기지 않는다. (v1.7.8) -->
+<!-- 상태바 스타일 (v1.7.19) — content="black"
+     · iOS 26+ 에서 Liquid Glass 블러를 만드는 것은 **black-translucent** 하나뿐이다. 그 값은 웹뷰를
+       상태바 '뒤'까지 그리게 해서 그 위에 블러가 덮인다.
+     · v1.7.8 은 블러를 막으려고 이 메타를 아예 지웠는데, 그러면 iOS 기본값(default = 흰 배경 + 검은 글씨)이
+       적용되어 앱을 열 때 상태바와 시작 배경이 흰색으로 번쩍였다(2026-12-08 실기기 녹화 확인).
+     · **black** 은 웹뷰가 상태바 '아래'에서 시작하므로 블러가 생기지 않으면서, 앱을 여는 순간의
+       상태바를 검은 배경 + 흰 글씨로 고정한다. default 처럼 흰 배경 + 검은 글씨가 되지 않는다.
+     · black-translucent 는 다시 쓰지 않는다 — 블러가 돌아온다. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="선데이">
 <!-- 시작 인트로(v1.7.18) — 첫 페인트 전에 켤지 정한다.
      v1.7.17 부터 iOS 시스템 시작 화면(splash-*.png)은 로고 없는 #0e1116 단색이므로
@@ -69,11 +79,13 @@
        먼저 칠해, 흰 화면이 번쩍이지 않게 한다.
      · 값은 styles.css 의 인트로 블록과 반드시 같게 유지한다(어긋나면 로고가 한 번 튄다). -->
 <style>
-  /* 인트로를 건너뛰는 첫 페인트 — 테마 배경(라이트/다크)만 미리 칠한다 */
-  html, body { margin: 0; background: #f4f5f7; color: #14171d; }
-  @media (prefers-color-scheme: dark) {
-    html, body { background: #0c0e12; color: #f4f5f7; }
-  }
+  /* 첫 0ms 배경 (v1.7.19) — 클래스 조건 없이 다크로 못 박는다.
+     iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라, 상태바 스타일(default)과
+     함께 0.15초짜리 '흰 화면 + 검은 시계'가 보였다(2026-12-08 실기기 녹화 f_046~f_051).
+     시작 화면(splash-*.png)·인트로 오버레이와 같은 #0e1116 을 html·body 기본값으로 깔아
+     첫 프레임부터 흰색이 비칠 틈을 없앤다. 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에도
+     같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
+  html, body { margin: 0; background: #0e1116; color: #f4f5f7; }
   /* 인트로가 꺼져 있으면 오버레이는 아예 그리지 않는다(스타일 없는 로고 노출 방지) */
   #introSplash { display: none; }
 
@@ -109,9 +121,13 @@
     opacity: 0;
     transform: none;
     backface-visibility: hidden;
-    animation: introMarkInInline 0.24s ease-out forwards;
+    animation: introMarkIn 0.20s ease-out forwards;
   }
-  @keyframes introMarkInInline {
+  /* 로고 등장 키프레임을 인라인으로 옮겼다(v1.7.19) — styles.css(141KB)를 기다리지 않고
+     첫 페인트 직후 0.20초 만에 필기체 로고가 다 떠오른다. styles.css 안의 같은 이름 키프레임과
+     내용·길이가 같아야 하며(다르면 파일이 도착하는 순간 로고가 한 번 튄다), 인라인 규칙이
+     `html.intro-on #introSplashMark` 로 더 구체적이라 실제 등장 시간은 항상 이 값(0.20초)이다. */
+  @keyframes introMarkIn {
     from { opacity: 0; }
     to { opacity: 1; }
   }
@@ -120,11 +136,11 @@
     transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   }
 </style>
-<link rel="stylesheet" href="./styles.css?v=1.7.18">
+<link rel="stylesheet" href="./styles.css?v=1.7.19">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.18"></script>
-<script defer src="./app.js?v=1.7.18"></script>
+<script defer src="./config.js?v=1.7.19"></script>
+<script defer src="./app.js?v=1.7.19"></script>
 </head>
 <body>
 
@@ -135,7 +151,7 @@
      → 위치 흔들림이 구조적으로 불가능하다.
      html.intro-on 일 때만 그려지고, app.js가 페이드아웃을 끝내면 통째로 지운다. -->
 <div class="intro-splash" id="introSplash" aria-hidden="true">
-  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.18" width="720" height="146" alt="" decoding="sync" draggable="false">
+  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.19" width="720" height="146" alt="" decoding="sync" draggable="false">
 </div>
 
 <!-- 아이콘 심볼 -->
@@ -272,7 +288,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.18" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.19" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
