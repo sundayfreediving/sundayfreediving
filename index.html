@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/brand-logo.png?v=1.7.13" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.14" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.13">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.14">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)">
@@ -29,7 +29,7 @@
 <!-- iOS 26+ 홈 화면 앱은 상태바 뒤로 내용을 그리면 Liquid Glass 블러가 덮인다.
      상태바 스타일 메타를 두지 않아야 페이지가 상태바 아래에서 시작하고 블러가 생기지 않는다. (v1.7.8) -->
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로(v1.7.13) — 첫 페인트 전에 켤지 정한다. 모션 감소 설정이거나
+<!-- 시작 인트로(v1.7.14) — 첫 페인트 전에 켤지 정한다. 모션 감소 설정이거나
      방금(4초 안) 인트로를 본 뒤 새로고침된 경우(서비스워커 갱신 새로고침)에는 건너뛴다. -->
 <script>
 (function () {
@@ -43,26 +43,21 @@
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<link rel="stylesheet" href="./styles.css?v=1.7.13">
+<link rel="stylesheet" href="./styles.css?v=1.7.14">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.13"></script>
-<script defer src="./app.js?v=1.7.13"></script>
+<script defer src="./config.js?v=1.7.14"></script>
+<script defer src="./app.js?v=1.7.14"></script>
 </head>
 <body>
 
-<!-- 시작 인트로 (v1.7.13) — 중앙의 로고가 제자리에서 네모로 작아진 다음, 그 네모가
-     좌측 상단 로고 자리로 미끄러진다. html.intro-on 일 때만 그려지고, app.js가 이동을
-     끝내면 통째로 지운다.
-     겹은 두 개뿐이고 각자 한 가지만 맡는다 — 바깥(#introSplashLogo)은 옮겨 가기(translate +
-     opacity), 안쪽(#introSplashPlate)은 작아지기(scale). 두 겹 다 transform·opacity 만 쓰고
-     CSS transition 으로 돌아 iOS 컴포지터에서 프레임이 끊기지 않는다.
-     판은 자식 없이 배경 한 겹(brand-logo.png) — overflow·자식 클립·재래스터라이징이 없다. -->
+<!-- 시작 인트로 (v1.7.14) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
+     필기체 로고(wordmark-white.png)만 살짝 떠오르고, 오버레이가 통째로 깔끔하게
+     페이드아웃되며 홈 화면이 드러난다. html.intro-on 일 때만 그려지고, app.js가
+     페이드아웃을 끝내면 통째로 지운다.
+     움직이는 것은 opacity 와 미세한 scale 뿐이라 iOS 컴포지터에서 프레임이 끊기지 않는다. -->
 <div class="intro-splash" id="introSplash" aria-hidden="true">
-  <div class="intro-splash-bg" id="introSplashBg"></div>
-  <div class="intro-splash-logo" id="introSplashLogo">
-    <div class="intro-splash-plate" id="introSplashPlate"></div>
-  </div>
+  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.14" width="720" height="146" alt="" decoding="async" draggable="false">
 </div>
 
 <!-- 아이콘 심볼 -->
@@ -199,7 +194,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.13" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.14" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
