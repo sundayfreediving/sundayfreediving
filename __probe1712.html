@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=420"><title>intro probe v1.7.12</title>
+<style>html,body{margin:0;background:#fff;font:12px/1.4 monospace}iframe{width:390px;height:844px;border:0;display:block}#out{padding:8px;white-space:pre-wrap}</style>
+</head><body>
+<iframe id="f" src="about:blank"></iframe>
+<pre id="out">measuring…</pre>
+<script>
+(function(){
+  var f = document.getElementById('f');
+  var out = document.getElementById('out');
+  var frames = [], samples = [];
+  var t0 = performance.now(), last = null, started = false;
+
+  function tick(ts){
+    if (!started) { requestAnimationFrame(tick); t0 = performance.now(); return; }
+    if (last !== null) frames.push(+(ts - last).toFixed(1)); else frames.push(0);
+    last = ts;
+    try {
+      var d = f.contentDocument, w = f.contentWindow;
+      if (d) {
+        var plate = d.getElementById('introSplashLogo');
+        var splash = d.getElementById('introSplash');
+        var brand = d.querySelector('.topbar .brand-mark');
+        var cs = plate ? w.getComputedStyle(plate) : null;
+        samples.push({
+          t: +(performance.now() - t0).toFixed(0),
+          splash: !!splash,
+          op: cs ? cs.opacity : null,
+          tr: cs ? cs.transform : null,
+          left: cs ? cs.left : null,
+          width: cs ? cs.width : null,
+          radius: cs ? cs.borderRadius : null,
+          bop: brand ? w.getComputedStyle(brand).opacity : null
+        });
+      }
+    } catch(e) {}
+    if (performance.now() - t0 < 2600) requestAnimationFrame(tick);
+    else done();
+  }
+
+  function done(){
+    var over = frames.filter(function(v){ return v > 40; });
+    var d = f.contentDocument, w = f.contentWindow;
+    var errs = (w && w.__errs) ? w.__errs.slice(0) : ['(no collector)'];
+    var brand = d.querySelector('.topbar .brand-mark');
+    var br = brand ? brand.getBoundingClientRect() : null;
+    var firstOff = samples.filter(function(s){ return !s.splash; })[0];
+    var lastOn = samples.filter(function(s){ return s.splash; }).pop();
+    var res = {
+      frameCount: frames.length,
+      over40: over.length,
+      over40values: over,
+      maxFrame: Math.max.apply(null, frames),
+      settleSample: firstOff || null,
+      lastOnSample: lastOn || null,
+      brandOpacity: brand ? w.getComputedStyle(brand).opacity : null,
+      brandRect: br ? {x:+(br.x).toFixed(1), y:+(br.y).toFixed(1), w:+(br.width).toFixed(1), h:+(br.height).toFixed(1)} : null,
+      errors: errs,
+      samples: samples.filter(function(s){ return s.t < 1500; })
+    };
+    window.__RESULT = res;
+    document.title = 'probe over40=' + res.over40 + ' max=' + res.maxFrame + ' frames=' + res.frameCount;
+    out.textContent = JSON.stringify(res, null, 1);
+  }
+
+  f.src = '__app1712/index.html?probe=' + Date.now();
+  started = true;
+  requestAnimationFrame(tick);
+})();
+</script>
+</body></html>

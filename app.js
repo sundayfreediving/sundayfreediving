@@ -10027,9 +10027,12 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.11) ──
-  //  중앙의 로고를 잠깐 보여 주고(약 0.26초), 상단 바의 진짜 로고 자리로
-  //  크기를 줄이며 옮긴 뒤(약 0.4초) 오버레이를 지운다. 총 0.66초.
+  // ── 시작 인트로 (v1.7.12) ──
+  //  중앙의 로고를 보여 주며 자리 잡게 하고(약 0.40초), 상단 바의 진짜 로고 자리로
+  //  크기를 줄이며 옮긴 뒤(약 0.66초) 오버레이를 지운다. 총 약 1.06초.
+  //  v1.7.12 — v1.7.11(총 0.66초)이 너무 빨리 지나가 "급하다"는 피드백에 맞춰
+  //  머무름을 늘리고 이동을 길게 늦추되, 렉 0건 구조(단일 컴포지터 애니메이션·
+  //  transform·opacity 전용·boot 후행)는 그대로 유지했다.
   //  · html.intro-on 은 index.html 인라인 스크립트가 첫 페인트 전에 붙인다.
   //    (모션 감소 설정·방금 본 경우에는 붙지 않으므로 여기서도 바로 끝난다.)
   //  · v1.7.10 은 애니메이션과 앱 초기화(boot: Supabase 연결·홈/일정/교육 탭 DOM 구성)를
@@ -10087,20 +10090,24 @@
     // 상단 바 로고의 그림자(0 6px 14px)를 같은 비율로 — 축소되면 정확히 맞는다.
     plate.style.boxShadow = "0 " + (size * 6 / 36).toFixed(1) + "px " + (size * 14 / 36).toFixed(1) + "px rgba(0, 0, 0, 0.25)";
 
-    var HOLD = 260;   // 중앙에 머무는 시간(ms)
-    var MOVE = 400;   // 좌상단으로 옮겨 가는 시간(ms)
-    var ENTER = 210;  // 판이 떠오르는 시간(ms)
+    var HOLD = 400;   // 중앙에 떠올라 머무는 시간(ms) — 이 시점에서 이동을 시작한다
+    var MOVE = 660;   // 좌상단으로 옮겨 가는 시간(ms)
+    var ENTER = 340;  // 판이 떠오르는 시간(ms) — HOLD 안에서 천천히 자리 잡는다
     var TOTAL = HOLD + MOVE;
-    var EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+    // 떠오르기는 부드럽게 안착(ease-out 계열), 이동은 천천히 가속해 천천히 안착(ease-in-out).
+    // v1.7.11의 cubic-bezier(0.22, 1, 0.36, 1)은 이동 거리의 3분의 2를 첫 0.13초에 끝내
+    // 시작이 "훅" 튀는 느낌을 준다 — 이동 구간만 가감속 곡선으로 바꿔 출발·안착을 고르게 했다.
+    var ENTER_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+    var MOVE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
     // 로고 판: 하나의 애니메이션 안에서 ① 떠오르기 → ② 머무름 → ③ 좌상단 이동.
     // 전 구간 transform·opacity 만 바꾼다(컴포지터 전용).
     // 동시에 도는 애니메이션은 이것 하나 — 배경은 끝까지 단색으로 깔린다.
     var logoAnim = plate.animate(
       [
-        { opacity: 0, transform: "translate3d(0px, 0px, 0) scale(0.92)", offset: 0, easing: "ease-out" },
+        { opacity: 0, transform: "translate3d(0px, 0px, 0) scale(0.92)", offset: 0, easing: ENTER_EASE },
         { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: ENTER / TOTAL },
-        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: HOLD / TOTAL, easing: EASE },
+        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: HOLD / TOTAL, easing: MOVE_EASE },
         { opacity: 1, transform: "translate3d(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px, 0) scale(" + scale.toFixed(4) + ")", offset: 1 }
       ],
       { duration: TOTAL, fill: "both" }
