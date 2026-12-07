@@ -4410,7 +4410,6 @@
       + '<button type="button" class="link-btn" data-edu-act="toggle-add">+ 교육생 추가</button></div>'
       + '<div class="edu-student-chips">' + (chips || '<span class="edu-mini">등록된 교육생 없음</span>') + '</div>'
       + addForm
-      + eduManualBarHtml(s ? (s.level || "AIDA2") : "")
       + '<div id="eduEditorHost">' + body + '</div>'
       + '</div>';
   }
@@ -5656,29 +5655,9 @@
     return row ? '<div class="edu-book-row">' + row + '</div>' : "";
   }
 
-  // 강사 — 교재 네 권 · 매뉴얼 네 권을 두 줄로
-  function eduManualBarHtml(activeLevel) {
-    var on = String(activeLevel || "").toUpperCase();
-    function row(kind) {
-      var set = eduBookSet(kind);
-      var label = eduBookLabel(kind);
-      var chips = ["AIDA1", "AIDA2", "AIDA3", "AIDA4"].map(function (lv) {
-        var info = set[lv];
-        if (!info) return "";
-        return '<button type="button" class="edu-manual-chip is-' + kind + (lv === on ? ' is-active' : '') + '"'
-          + ' data-edu-act="open-manual" data-level="' + esc(lv) + '" data-kind="' + kind + '"'
-          + ' title="' + esc(lv + " " + label + " " + info.ver + (info.same ? " · 교육자료와 같은 책" : "")) + '">'
-          + esc(lv) + '</button>';
-      }).join("");
-      return '<div class="edu-manual-bar is-' + kind + '">'
-        + '<span class="edu-manual-label"><svg class="edu-manual-ico" aria-hidden="true"><use href="#' + eduBookIcon(kind) + '"/></svg>' + esc(label) + '</span>'
-        + '<span class="edu-manual-chips">' + chips + '</span>'
-        + '</div>';
-    }
-    return row("course") + row("manual");
-  }
-
   // 강사 — 선택한 교육생 과정 옆의 작은 교재·매뉴얼 버튼
+  // 강사 화면 위쪽의 레벨별 AIDA1~4 교재·매뉴얼 두 줄은 v1.7.9에서 뺐다 —
+  // 교육생을 고르면 그 이름·과정 옆 버튼으로 바로 열 수 있어 중복이었다.
   function eduManualMiniHtml(level) {
     var lv = String(level || "").toUpperCase();
     function btn(kind) {
