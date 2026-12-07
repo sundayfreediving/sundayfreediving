@@ -10094,15 +10094,18 @@
     });
     // 새 서비스 워커가 제어를 잠으면 새 화면으로 한 번만 새로고침합니다.
     var swReloaded = false;
+    var launchedAt = Date.now();
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (swReloaded) return;
       swReloaded = true;
-      // v1.7.18 — 인트로가 도는 중이면 새로고침하지 않는다. 이 화면은 이미 새 문서다:
-      //  · 페이지 이동(index.html)은 sw.js 가 네트워크 우선(no-store)으로 받아 왔고,
-      //  · 에셋은 모두 ?v=1.7.18 새 주소라 예전 캐시에 없어 네트워크에서 받았다.
-      // 그래서 새 SW 로 갈아타도 다시 그릴 이유가 없고, 인트로 도중 새로고침은 다크 화면 위로
-      // 스타일 없는 페이지가 한 번 더 스쳐 지나가는 깜빡임을 만든다. 새 SW 는 다음 실행부터 쓴다.
+      // v1.7.18 — 인트로가 도는 중이거나 앱을 켠 지 5초 안이면 스스로 새로고침하지 않는다.
+      //  · 방금 연 화면은 이미 새 문서다: 페이지 이동(index.html)은 sw.js 가 네트워크 우선(no-store)으로
+      //    받아 왔고, 에셋은 모두 ?v= 새 주소라 예전 캐시에 없어 네트워크에서 받았다.
+      //  · 인트로(또는 페인트 직후)에 새로고침이 끼면 다크 화면 위로 스타일 없는 페이지가 한 번 더
+      //    스쳐 지나가는 깜빡임이 생긴다. 느린 회선에서 새 SW 설치가 늦게 끝나는 경우가 여기에 걸린다.
+      //  새 SW 는 다음 실행(또는 앱을 5초 넘게 쓰는 중 업데이트가 끝난 경우)부터 그대로 쓴다.
       if (document.documentElement.classList.contains("intro-on")) return;
+      if (Date.now() - launchedAt < 5000) return;
       setTimeout(function () { window.location.reload(); }, 60);
     });
   }
