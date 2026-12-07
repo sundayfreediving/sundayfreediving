@@ -140,35 +140,30 @@ svg {
   }
 }
 
-/* ---------- 시작 인트로 (v1.7.13) ----------
-   앱을 처음 열 때 로고가 화면 중앙에서 네모로 작아진 다음, 그 네모가 상단 바의
-   로고 자리로 미끄러져 들어가며 앱이 드러난다. html.intro-on 은 index.html의
-   인라인 스크립트가 첫 페인트 전에 붙이고, app.js가 이동을 마치면 지운다.
-   v1.7.13 — 축소·이동의 버벅임 제거:
-   · 겹을 둘로 나눠 한 겹은 한 가지만 맡는다. 바깥(.intro-splash-logo)은 옮겨 가기
-     (translate·opacity), 안쪽(.intro-splash-plate)은 제자리에서 작아지기(scale).
-     한 요소에서 축소와 이동이 같은 transform 안에서 겹치면 두 커브가 섞여
-     움직임이 꺾여 보였고, 4키 WAAPI 애니메이션은 키 사이에서 속도가 0으로 떨어져
-     "버벅"였다. 이제 각 겹은 시작·끝 두 값만 가진 CSS transition 이라
-     각자 단일 커브로 컴포지터에서 돈다.
-   · 순서도 사용자가 말한 흐름 그대로 — ① 등장(0.20초) → ② 제자리에서 36px 네모로
-     축소(0.20~0.60초) → ③ 작아진 네모가 좌상단으로 이동(0.52~0.90초, 축소 끝자락과
-     0.08초 겹쳐 끊김 없이 이어진다). 전체 0.90초.
-   · 움직이는 것은 transform · opacity 뿐. left/top/width/border-radius/border/그림자는
-     시작 전에 한 번만 정하고 그대로 둔다(애니메이션 중 리플로우·재래스터라이징 없음).
-   · 판은 자식 없이 배경 한 겹(brand-logo.png) — overflow:hidden·자식 클립·마스크가
-     없어 iOS 가 한 번 구운 텍스처만 스케일한다. 아이콘 원본은 128×128(11KB)로
-     작아 축소 시 GPU 부담이 없다.
+/* ---------- 시작 인트로 (v1.7.14) ----------
+   앱을 처음 열 때 화면 전체를 다크 배경(#0e1116)으로 덮고, 한가운데에 필기체
+   로고(wordmark-white.png)만 살짝 떠오르게 한 뒤 오버레이를 통째로 깔끔하게
+   페이드아웃해 홈 화면이 드러난다. html.intro-on 은 index.html 인라인 스크립트가
+   첫 페인트 전에 붙이고, app.js 가 페이드아웃을 끝내면 지운다.
+   v1.7.14 — 중앙 축소·좌상단 이동 인트로를 걷어내고 심플하게:
+   · 움직이는 것은 opacity 와 미세한 scale(0.97→1) 뿐 — transform·opacity 는
+     iOS 컴포지터에서 돌아 프레임이 끊기지 않는다.
+   · 흐름: ① 로고 등장·머무름 0.45초(페이드 0.28초 + 미세 확대 0.32초)
+           → ② 오버레이 전체 페이드아웃 0.32초 → 바로 홈 화면. 총 0.75~0.85초.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
-   · app.js가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
+   · app.js 가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
 .intro-splash { display: none; }
 
 html.intro-on .intro-splash {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
+  background: #0e1116;
+  opacity: 1;
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
   contain: layout paint;
@@ -179,61 +174,36 @@ html.intro-on .intro-splash {
   to { opacity: 0; visibility: hidden; }
 }
 
-.intro-splash-bg {
-  position: absolute;
-  inset: 0;
-  background: #0e1116;
-}
-
-/* 바깥 겹 — 좌상단으로 옮겨 가기만 한다. 도착 좌표는 app.js가 시작 전에
-   --intro-dx / --intro-dy 로 넣어 둔다. 이동은 축소가 끝나 갈 때(0.52초) 시작한다. */
-.intro-splash-logo {
-  position: absolute;
-  left: 0;
-  top: 0;
+/* 필기체 로고 — 화면 폭의 68%(최대 270px). 등장은 opacity + 아주 작은 scale 뿐이라
+   iOS 사파리에서도 떠오르는 동안 프레임이 유지된다. */
+.intro-splash-mark {
+  display: block;
+  width: min(68vw, 270px);
+  height: auto;
   opacity: 0;
-  transform: translate3d(0, 0, 0);
+  transform: scale(0.97);
   transform-origin: center center;
-  will-change: transform, opacity;
+  will-change: opacity, transform;
   backface-visibility: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
   transition:
-    opacity 0.20s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.38s cubic-bezier(0.4, 0, 0.2, 1) 0.52s;
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 안쪽 겹 — 제자리에서 상단 바 로고 크기(36px)로 작아지기만 한다. 테두리·라디우스·
-   그림자는 36px 로고와 같은 비율이라, 다 줄면 상단 바 로고와 정확히 겹친다. */
-.intro-splash-plate {
-  position: absolute;
-  inset: 0;
-  background-color: #ffffff;
-  background-image: url("./icons/brand-logo.png?v=1.7.13");
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  border: 0 solid rgba(246, 184, 29, 0.55);
-  border-radius: 0;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
-  transform: translate3d(0, 0, 0) scale(1);
-  transform-origin: center center;
-  will-change: transform;
-  backface-visibility: hidden;
-  transition: transform 0.40s cubic-bezier(0.4, 0, 0.2, 1) 0.20s;
-}
-
-/* app.js가 첫 페인트 뒤에 붙이는 클래스 — 여기서 목표값으로 넘어가며 transition 이 돈다. */
-html.intro-go .intro-splash-logo {
+/* app.js 가 첫 페인트 뒤에 붙이는 클래스 — 로고가 살짝 떠오른다. */
+html.intro-go .intro-splash-mark {
   opacity: 1;
-  transform: translate3d(var(--intro-dx, 0px), var(--intro-dy, 0px), 0);
+  transform: scale(1);
 }
 
-html.intro-go .intro-splash-plate {
-  transform: translate3d(0, 0, 0) scale(var(--intro-scale, 0.3429));
+/* 오버레이 전체 페이드아웃 — 배경·로고가 한 겹으로 통째로 사라진다. */
+html.intro-out .intro-splash {
+  opacity: 0;
+  transition: opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1);
 }
-
-/* 인트로가 도는 동안에는 상단 바의 진짜 로고를 감춘다 — 옮겨 온 로고가
-   제자리에 닿는 순간 둘이 겹쳐 보이지 않도록. */
-html.intro-on .brand-mark { opacity: 0; }
 
 /* ---------- 상단 바 ----------
    v1.7.8 — 아이폰 다이나믹 아일랜드/상태바 영역 정리

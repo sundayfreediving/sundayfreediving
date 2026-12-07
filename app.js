@@ -10101,112 +10101,73 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.13) ──
-  //  사용자가 원한 흐름 그대로 — ① 중앙에 등장(0.20초) → ② 제자리에서 36px 네모로
-  //  축소(0.20~0.60초) → ③ 작아진 네모가 좌상단 로고 자리로 이동(0.52~0.90초).
-  //  ②의 끝자락과 ③의 시작이 0.08초 겹쳐 두 동작이 끊김 없이 이어진다. 전체 0.90초.
+  // ── 시작 인트로 (v1.7.14) ──
+  //  사용자가 원한 흐름 그대로 — 다크 화면 한가운데에 필기체 로고만 살짝 떠오르고
+  //  (0.45초), 오버레이가 통째로 깔끔하게 페이드아웃되며 홈 화면이 드러난다(0.32초).
+  //  총 0.75~0.85초.
   //
-  //  v1.7.12 의 버벅임 원인 — 축소와 이동이 한 요소의 같은 transform 안에서 동시에
-  //  일어나 두 커브가 섞였고, 4키 WAAPI 애니메이션은 중간 키(offset)마다 속도가 0으로
-  //  떨어져 0.66초짜리 이동 안에서 두 번 "멈칫"했다.
-  //  v1.7.13 은 겹을 둘로 나눠 한 겹이 한 가지만 맡게 했다.
-  //    · 바깥(#introSplashLogo)  = translate + opacity  (옮겨 가기·등장)
-  //    · 안쪽(#introSplashPlate) = scale                (제자리에서 작아지기)
-  //  각 겹은 시작·끝 두 값만 가진 CSS transition 하나로 돌아 커브가 꺾이지 않고,
-  //  transform·opacity 만 바꾸므로 iOS 컴포지터에서 프레임이 유지된다.
-  //  · 좌표·크기·테두리·라디우스·그림자는 시작 전에 한 번만 정하고 끝까지 그대로 둔다.
-  //  · 판은 자식 없는 배경 한 겹(brand-logo.png) — overflow·자식 클립·마스크가 없다.
+  //  v1.7.13 까지의 "중앙 축소 → 좌상단 이동" 애니메이션은 모두 걷어냈다.
+  //  움직이는 것은 opacity 와 미세한 scale(0.97→1) 뿐이라 transform·opacity 만
+  //  컴포지터에서 돌고, 사라지는 동안에도 메인 스레드가 비어 있다.
   //  · html.intro-on 은 index.html 인라인 스크립트가 첫 페인트 전에 붙인다.
   //    (모션 감소 설정·방금 본 경우에는 붙지 않으므로 여기서도 바로 끝난다.)
+  //  · 홈 화면 그리기(startBoot)는 페이드아웃이 시작되는 순간 함께 시작해,
+  //    오버레이가 사라질 때에는 이미 홈이 완성되어 있다(빈 화면 없음).
   function playIntroSplash(onDone) {
     var splash = $("#introSplash");
     var html = document.documentElement;
-    var move = $("#introSplashLogo");
-    var plate = $("#introSplashPlate");
-    var target = document.querySelector(".topbar .brand-mark");
+    var mark = $("#introSplashMark");
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var finished = false;
-    var landing = false;
+    var booted = false;
 
+    // 오버레이를 통째로 걷는다 — html 클래스와 마크업을 함께 지운다.
     function finish() {
       if (finished) return;
       finished = true;
-      // 앱 첫 화면을 먼저 그리고 오버레이를 걷는다 — 같은 프레임에 함께 그려져
-      // 오버레이가 사라진 직후 빈 화면이 보이지 않는다.
-      var next = onDone;
-      onDone = null;
-      if (typeof next === "function") next();
-      html.classList.remove("intro-on", "intro-go");
+      if (!booted) boot();              // 안전장치 경로에서도 홈은 반드시 그린다
+      html.classList.remove("intro-on", "intro-go", "intro-out");
       if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
     }
 
-    if (!html.classList.contains("intro-on") || reduce || !move || !plate || !target) {
+    if (!html.classList.contains("intro-on") || reduce || !mark) {
+      booted = true;
+      if (typeof onDone === "function") onDone();
+      onDone = null;
       finish();
       return;
     }
 
-    var vw = html.clientWidth || window.innerWidth;
-    var vh = window.innerHeight;
-    var size = Math.round(Math.max(92, Math.min(112, vw * 0.27)));
-    var left = Math.round((vw - size) / 2);
-    var centerTop = Math.round((vh - size) / 2);
-
-    // 도착 좌표는 시작 전에 한 번만 잰다(상단 바는 sticky라 그 사이 움직이지 않는다).
-    var rect = target.getBoundingClientRect();
-    if (!rect.width) { finish(); return; }
-    var scaleEnd = rect.width / size;
-    var dx = Math.round((rect.left + rect.width / 2) - (left + size / 2));
-    var dy = Math.round((rect.top + rect.height / 2) - (centerTop + size / 2));
-
-    // 판 자리 — 여기서 한 번만 정하고 애니메이션 중에는 건드리지 않는다(리플로우 없음).
-    move.style.width = size + "px";
-    move.style.height = size + "px";
-    move.style.left = left + "px";
-    move.style.top = centerTop + "px";
-    // 상단 바 로고(.brand-mark 36px, 테두리 1.5px, 라디우스 11px, 그림자 0 6px 14px)를
-    // 같은 비율로 키운 판 — 다 줄면 상단 바 로고와 정확히 겹친다.
-    plate.style.borderWidth = (size * 1.5 / 36).toFixed(2) + "px";
-    plate.style.borderRadius = (size * 11 / 36).toFixed(1) + "px";
-    plate.style.boxShadow = "0 " + (size * 6 / 36).toFixed(1) + "px " + (size * 14 / 36).toFixed(1) + "px rgba(0, 0, 0, 0.25)";
-    // 도착 좌표·최종 배율은 CSS 변수로 넘긴다 — transition 이 목표값으로 넘어간다.
-    splash.style.setProperty("--intro-dx", dx + "px");
-    splash.style.setProperty("--intro-dy", dy + "px");
-    splash.style.setProperty("--intro-scale", scaleEnd.toFixed(4));
-
-    // 이동이 끝나는 시점(0.90초). 축소(0.20~0.60초)가 먼저 끝나고 이동(0.52~0.90초)이
-    // 그 끝자락에 겹쳐 시작한다 — styles.css 의 transition 시간과 맞춰 둔 값이다.
-    var LAND_AT = 900;
-    var GRACE = 120;   // 미리 받은 데이터가 곧 도착하면 그걸 함께 그린 뒤 오버레이를 걷는다
-
-    // 제자리에 닿는 순간 — 데이터가 이미 와 있으면 바로, 아직이면 120ms까지만 기다린 뒤 걷는다.
-    function land() {
-      if (landing || finished) return;
-      landing = true;
-      if (prefetchResult) { finish(); return; }
-      var timer = window.setTimeout(finish, GRACE);
-      whenPrefetched(function () {
-        window.clearTimeout(timer);
-        finish();
-      });
+    // 페이드아웃이 시작되는 순간 — 홈 화면 그리기를 함께 출발시켜
+    // 오버레이가 사라질 때쯤 홈이 이미 완성되어 있게 한다(빈 화면 없음).
+    function boot() {
+      if (booted) return;
+      booted = true;
+      if (typeof onDone === "function") onDone();
+      onDone = null;
+      html.classList.add("intro-out");
+      window.setTimeout(finish, 340);   // styles.css 페이드아웃 0.32초 + 여유
     }
 
-    // 첫 페인트(한 프레임) 뒤에 목표값 클래스를 붙여 transition 을 시작한다.
+    // 첫 페인트(한 프레임) 뒤에 목표값 클래스를 붙여 등장 transition 을 시작한다.
+    // 페이드아웃은 "문서를 연 뒤 0.5초"에 시작한다 — 스크립트(defer·CDN)가 늦게 돌아도
+    // 전체 인트로가 길어지지 않게 performance.now()(문서 시작 기준)로 남은 시간만 기다린다.
+    // 등장(0.28초)이 끝나고 잠깐 머문 뒤 사라지도록 최소 0.32초는 보장한다.
+    var hold = Math.max(320, 500 - Math.round(performance.now()));
     window.requestAnimationFrame(function () {
       html.classList.add("intro-go");
-      // 이동의 transform transition 이 끝나면 걷고, 못 받아도 시간으로 한 번 더 잡는다.
-      move.addEventListener("transitionend", function (e) {
-        if (e.target === move && e.propertyName === "transform") land();
-      });
-      window.setTimeout(land, LAND_AT + 40);
+      window.setTimeout(boot, hold);   // 문서 기준 약 0.50초 → 전체 약 0.79~0.85초
     });
 
     // 어떤 이유로든 인트로가 멈춰도 화면을 붙잡지 않도록 최종 안전장치
-    window.setTimeout(finish, LAND_AT + GRACE + 600);
+    window.setTimeout(function () { boot(); }, 1200);
+    window.setTimeout(finish, 2000);
   }
 
   // ── 부팅 순서 ──
   //  인트로가 있으면 네트워크를 즉시(0ms) 출발시켜 인트로가 도는 동안 응답을 받아 두고,
-  //  인트로가 끝나는 순간(또는 모션 감소로 건너뛴 즉시) 화면을 그린 뒤 받아 둔 데이터를 얹는다.
+  //  인트로 페이드아웃이 시작되는 순간(또는 모션 감소로 건너뛴 즉시) 화면을 그린 뒤
+  //  받아 둔 데이터를 얹는다 — 오버레이가 걷힐 때 홈은 이미 완성되어 있다.
   introActive = document.documentElement.classList.contains("intro-on");
   if (introActive) {
     startPrefetch();
