@@ -8,28 +8,28 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.17" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.18" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.17">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.18">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png?v=1.7.17" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1320x2868.png?v=1.7.17" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png?v=1.7.17" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png?v=1.7.17" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png?v=1.7.17" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png?v=1.7.17" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
-<link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png?v=1.7.17" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
-<link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png?v=1.7.17" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png?v=1.7.18" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1320x2868.png?v=1.7.18" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png?v=1.7.18" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png?v=1.7.18" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png?v=1.7.18" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png?v=1.7.18" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png?v=1.7.18" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png?v=1.7.18" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- iOS 26+ 홈 화면 앱은 상태바 뒤로 내용을 그리면 Liquid Glass 블러가 덮인다.
      상태바 스타일 메타를 두지 않아야 페이지가 상태바 아래에서 시작하고 블러가 생기지 않는다. (v1.7.8) -->
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로(v1.7.17) — 첫 페인트 전에 켤지 정한다.
+<!-- 시작 인트로(v1.7.18) — 첫 페인트 전에 켤지 정한다.
      v1.7.17 부터 iOS 시스템 시작 화면(splash-*.png)은 로고 없는 #0e1116 단색이므로
      로고는 웹 인트로(#introSplash)에서만 한 번 나타난다 → 위치를 맞출 오프셋 계산이 필요 없다.
      모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우
@@ -43,14 +43,88 @@
     if (t && now - t < 4000) return;
     sessionStorage.setItem("sfd.introAt", String(now));
     document.documentElement.classList.add("intro-on");
+    // 인라인 크리티컬 CSS 가 인트로 동안 본문을 가리므로, app.js 가 통째로 못 돌아도
+    // 다크 화면에 갈혀 있지 않도록 3.2초 뒤 스스로 걷는 안전장치를 둔다(app.js 가 정상이면
+    // 1초 안쪽에 이미 걷힌다 — 그때는 아무 일도 하지 않는다).
+    setTimeout(function () {
+      var d = document.documentElement;
+      if (!d.classList.contains("intro-on")) return;
+      d.classList.remove("intro-on", "intro-out");
+      var s = document.getElementById("introSplash");
+      if (s && s.parentNode) s.parentNode.removeChild(s);
+    }, 3200);
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<link rel="stylesheet" href="./styles.css?v=1.7.17">
+<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.18) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
+     스타일 없는 본문(흰 배경·좌상단 큰 로고·글자)이 비치던 FOUC 를 없앤다.
+     head 에서 styles.css 보다 먼저 해석되므로 첫 프레임부터
+       · 배경은 #0e1116 단색, 넘침은 잠김,
+       · 본문(#introSplash 제외 전부)은 opacity 0,
+       · 로고는 정확한 중앙 크기·자리에서 opacity 0 으로 대기
+     → 어떤 움직임도 없이 '다크 화면 → 로고 1회 → 페이드아웃 → 홈'만 남는다.
+     · 본문을 가리는 규칙은 html.intro-on:not(.intro-out) 에만 걸린다 → app.js 가 intro-out 을
+       붙이는 순간 조건이 풀려, 오버레이가 걷히며 홈 화면이 그대로 드러난다(빈 화면 없음).
+     · 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에는 #introSplash 를 숨기고 테마 배경만
+       먼저 칠해, 흰 화면이 번쩍이지 않게 한다.
+     · 값은 styles.css 의 인트로 블록과 반드시 같게 유지한다(어긋나면 로고가 한 번 튄다). -->
+<style>
+  /* 인트로를 건너뛰는 첫 페인트 — 테마 배경(라이트/다크)만 미리 칠한다 */
+  html, body { margin: 0; background: #f4f5f7; color: #14171d; }
+  @media (prefers-color-scheme: dark) {
+    html, body { background: #0c0e12; color: #f4f5f7; }
+  }
+  /* 인트로가 꺼져 있으면 오버레이는 아예 그리지 않는다(스타일 없는 로고 노출 방지) */
+  #introSplash { display: none; }
+
+  html.intro-on,
+  html.intro-on body {
+    margin: 0;
+    background: #0e1116 !important;
+    overflow: hidden !important;
+  }
+  /* 인트로 대기·등장 중에만 본문을 가린다 — intro-out 이 붙으면 이 규칙이 풀린다 */
+  html.intro-on:not(.intro-out) body > :not(#introSplash) {
+    opacity: 0;
+  }
+  html.intro-on #introSplash {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #0e1116;
+    opacity: 1;
+    pointer-events: none;
+    -webkit-tap-highlight-color: transparent;
+    contain: layout paint;
+  }
+  html.intro-on #introSplashMark {
+    display: block;
+    width: calc(min(68vw, 270px) * 720 / 706);
+    height: auto;
+    opacity: 0;
+    transform: none;
+    backface-visibility: hidden;
+    animation: introMarkInInline 0.24s ease-out forwards;
+  }
+  @keyframes introMarkInInline {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  html.intro-out #introSplash {
+    opacity: 0;
+    transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+</style>
+<link rel="stylesheet" href="./styles.css?v=1.7.18">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.17"></script>
-<script defer src="./app.js?v=1.7.17"></script>
+<script defer src="./config.js?v=1.7.18"></script>
+<script defer src="./app.js?v=1.7.18"></script>
 </head>
 <body>
 
@@ -61,7 +135,7 @@
      → 위치 흔들림이 구조적으로 불가능하다.
      html.intro-on 일 때만 그려지고, app.js가 페이드아웃을 끝내면 통째로 지운다. -->
 <div class="intro-splash" id="introSplash" aria-hidden="true">
-  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.17" width="720" height="146" alt="" decoding="sync" draggable="false">
+  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.18" width="720" height="146" alt="" decoding="sync" draggable="false">
 </div>
 
 <!-- 아이콘 심볼 -->
@@ -198,7 +272,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.17" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.18" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
