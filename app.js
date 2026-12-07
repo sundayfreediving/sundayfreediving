@@ -10110,75 +10110,41 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.17) ──
-  //  v1.7.17 — iOS 시스템 시작 화면(splash-dark-v2-*.png — v1.7.20 에서 이름 교체)은 로고 없는 #0e1116 순수 단색이다.
-  //  그래서 필기체 로고는 이 웹 인트로에서 딱 한 번, 화면 정중앙에 opacity 0 → 1
-  //  (0.20초 ease-out, v1.7.19)로 부드럽게 나타나고, 잠깐 머문 뒤 오버레이가 통째로 0.28초
-  //  페이드아웃하며 홈 화면을 드러낸다. 이동·scale·위치 보정이 없으므로 로고가
-  //  위아래로 흔들릴 자리가 없다(두 화면에 걸쳐 두 번 그려지지 않는다).
-  //  · 첫 페인트 값·키프레임은 index.html 인라인 크리티컬 CSS(v1.7.19)에 같은 값으로 있다 —
-  //    styles.css 를 기다리지 않고 첫 페인트 직후 바로 떠오른다.
-  //  · 홈 화면 그리기(startBoot)는 페이드아웃이 시작되는 순간 함께 시작해,
-  //    오버레이가 사라질 때에는 이미 홈이 완성되어 있다(빈 화면 없음).
-  //  · 등장 시간은 styles.css 의 @keyframes introMarkIn 과 같게 맞춘다.
-  var INTRO_MARK_IN_MS = 200;   // 로고 페이드인 0.20초 (인라인 CSS 와 동일)
-  var INTRO_HOLD_MS = 260;      // 다 나타난 뒤 머무는 시간
+  // ── 시작 인트로 (v1.7.20) ──
+  //  v1.7.20 — 위치 보정·이중 CSS 사본·여러 겹의 가드 타이머를 모두 걷어냈다.
+  //  인트로 규칙은 index.html <head> 인라인 <style> 한 곳에만 있고, app.js 는 세 가지만 한다:
+  //   ① 오버레이 뒤에서 홈 화면을 먼저 그린다(onDone) ② 잠깐 머둔다 ③ 오버레이를 페이드아웃시켜 지운다.
+  //  로고는 시스템 시작 화면(splash-dark-v2-*.png = #0e1116 단색) 위에서 제자리에 한 번
+  //  나타날 뿐 이동·scale 이 없다 → 위아래로 튈 자리가 없다.
+  var INTRO_HOLD_MS = 420;   // 로고가 뜬 뒤 머무는 시간(그다음 0.28초 페이드아웃)
 
   function playIntroSplash(onDone) {
-    var splash = $("#introSplash");
     var html = document.documentElement;
-    var mark = $("#introSplashMark");
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var finished = false;
-    var booted = false;
-
-    // 오버레이를 통째로 걷는다 — html 클래스와 마크업을 함께 지운다.
-    function finish() {
-      if (finished) return;
-      finished = true;
-      if (!booted) boot();              // 안전장치 경로에서도 홈은 반드시 그린다
-      html.classList.remove("intro-on", "intro-out");
-      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+    function done() {
+      if (typeof onDone === "function") { onDone(); onDone = null; }
     }
+    if (!html.classList.contains("intro-on")) { done(); return; }
 
-    if (!html.classList.contains("intro-on") || reduce || !mark) {
-      booted = true;
-      if (typeof onDone === "function") onDone();
-      onDone = null;
-      finish();
-      return;
-    }
-
-    // 페이드아웃이 시작되는 순간 — 홈 화면 그리기를 함께 출발시켜
-    // 오버레이가 사라질 때쯤 홈이 이미 완성되어 있게 한다(빈 화면 없음).
-    function boot() {
-      if (booted) return;
-      booted = true;
-      if (typeof onDone === "function") onDone();
-      onDone = null;
+    function fadeOut() {
+      done();                                  // 홈은 오버레이 뒤에서 미리 그린다(빈 화면 없음)
+      html.classList.add("intro-go");          // 로고가 아직 안 떴으면 지금이라도 보이게 한다
       html.classList.add("intro-out");
-      window.setTimeout(finish, 300);   // styles.css 페이드아웃 0.28초 + 여유
+      window.setTimeout(function () {           // 0.28초 페이드아웃 + 여유
+        html.classList.remove("intro-on", "intro-go", "intro-out");
+        var s = document.getElementById("introSplash");
+        if (s && s.parentNode) s.parentNode.removeChild(s);
+      }, 320);
     }
 
-    // 로고 페이드인이 끝나고 잠깐 머문 뒤 → 오버레이 페이드아웃(0.28초).
-    // (로고 PNG 디코드가 늦으면 그 늦은 만큼 늦게 시작해, 로고가 나타나기 전에
-    //  화면이 넘어가는 일이 없다. 총 인트로는 대개 0.8초 안쪽.)
-    var holdStarted = false;
-    function startHold() {
-      if (holdStarted) return;
-      holdStarted = true;
-      window.setTimeout(boot, INTRO_MARK_IN_MS + INTRO_HOLD_MS);
-    }
-    if (mark.decode) {
-      mark.decode().then(startHold, startHold);
-      window.setTimeout(startHold, 400);
-    } else {
-      startHold();
-    }
-
-    // 어떤 이유로든 인트로가 멈춰도 화면을 붙잡지 않도록 최종 안전장치
-    window.setTimeout(function () { boot(); }, 1200);
-    window.setTimeout(finish, 2000);
+    // 로고가 실제로 나타난 시각(__sfdIntroGoAt)부터 INTRO_HOLD_MS 를 센다.
+    //  (뷰포트가 확정될 때까지 기다렸다 뜨는 경우가 있어 시작 시각으로 세면 로고가 스쳐 지나간다)
+    var started = window.__sfdIntroAt || Date.now();
+    (function waitGo() {
+      var goAt = window.__sfdIntroGoAt;
+      if (goAt) { window.setTimeout(fadeOut, Math.max(0, INTRO_HOLD_MS - (Date.now() - goAt))); return; }
+      if (Date.now() - started > 700) { fadeOut(); return; }
+      window.setTimeout(waitGo, 30);
+    })();
   }
 
   // ── 부팅 순서 ──

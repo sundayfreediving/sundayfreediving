@@ -46,45 +46,67 @@
      · black-translucent 는 다시 쓰지 않는다 — 블러가 돌아온다. -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로(v1.7.18) — 첫 페인트 전에 켤지 정한다.
-     v1.7.17 부터 iOS 시스템 시작 화면(splash-dark-v2-*.png — v1.7.20 에서 이름 변경)은 로고 없는 #0e1116 단색이므로
-     로고는 웹 인트로(#introSplash)에서만 한 번 나타난다 → 위치를 맞출 오프셋 계산이 필요 없다.
-     모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우
-     (서비스워커 갱신 새로고침)에는 건너뛴다. -->
+<!-- 시작 인트로 (v1.7.20) — 인트로 CSS·스크립트는 **이 파일 한 곳에만** 있다.
+     (v1.7.19 까지는 같은 규칙이 styles.css 에도 있어서, 두 사본이 어긋나면 로고가 한 번 튀었다.
+
+     흐름: 시스템 시작 화면(splash-dark-v2-*.png = #0e1116 단색)
+       → 웹 인트로 오버레이(#0e1116) 위에 필기체 로고가 **제자리에 한 번** 나타나고
+       → 잠깐 머문 뒤 오버레이 전체가 0.28초 페이드아웃 → 홈 화면.
+     로고는 이동·확대·키프레임 없이 opacity 만 쓴다. 위치는 `top:50% · translate(-50%,-50%)` 로
+     고정하고, **뷰포트 높이가 확정된 뒤에만** 켠다 (아래 watch) — iOS 가 상태바를 잡으며
+     뷰포트를 한 번 줄일 때 로고가 35px 위로 튀던 문제(2026-12-08 녹화 f_067→f_070 실측)를 없앤다.
+     모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우(서비스워커 갱신 새로고침)에는 건너뛴다. -->
 <script>
 (function () {
+  var d = document.documentElement;
   try {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var t = Number(sessionStorage.getItem("sfd.introAt") || 0);
-    var now = Date.now();
-    if (t && now - t < 4000) return;
-    sessionStorage.setItem("sfd.introAt", String(now));
-    document.documentElement.classList.add("intro-on");
-    // 인라인 크리티컬 CSS 가 인트로 동안 본문을 가리므로, app.js 가 통째로 못 돌아도
-    // 다크 화면에 갈혀 있지 않도록 3.2초 뒤 스스로 걷는 안전장치를 둔다(app.js 가 정상이면
-    // 1초 안쪽에 이미 걷힌다 — 그때는 아무 일도 하지 않는다).
+    if (t && Date.now() - t < 4000) return;
+    sessionStorage.setItem("sfd.introAt", String(Date.now()));
+    d.classList.add("intro-on");
+    window.__sfdIntroAt = Date.now();
+
+    // 로고는 '뷰포트가 확정된 뒤'에만 켠다.
+    //  iOS 홈 화면 앱은 실행 직후 화면 전체 높이로 시작했다가 상태바 자리를 잡으며 뷰포트를 한 번 줄인다.
+    //  그 전에 로고를 그리면 `top:50%` 로 둔 로고가 화면 위에서 35px 튄다(2026-12-08 녹화 f_067→f_070 실측).
+    //  → 높이(또는 확대율)가 한 번 바뀐 뒤 한 프레임 지나서 켠다. 바뀐 적이 없으면 짧게 기다렸다 켠다.
+    var vv = window.visualViewport;
+    var h0 = vv ? vv.height : window.innerHeight;
+    var s0 = vv ? vv.scale : 1;
+    var last = h0, steady = 0, changed = false, started = Date.now();
+    var cap = (Math.abs(window.innerHeight - window.screen.height) < 2) ? 450 : 120;
+    (function watch() {
+      var h = Math.round((vv ? vv.height : window.innerHeight) * 2) / 2;
+      var sc = vv ? Math.round(vv.scale * 100) / 100 : 1;
+      if (h !== h0 || sc !== s0) changed = true;
+      steady = (h === last) ? steady + 1 : 0;
+      last = h;
+      if ((changed && steady >= 1) || Date.now() - started > cap) { d.classList.add("intro-go"); window.__sfdIntroGoAt = Date.now(); return; }
+      requestAnimationFrame(watch);
+    })();
+
+    // app.js 가 어떤 이유로 못 돌아도 다크 화면에 갇히지 않게 2.5초 뒤 스스로 걷는다.
     setTimeout(function () {
-      var d = document.documentElement;
       if (!d.classList.contains("intro-on")) return;
-      d.classList.remove("intro-on", "intro-out");
+      d.classList.remove("intro-on", "intro-go", "intro-out");
       var s = document.getElementById("introSplash");
       if (s && s.parentNode) s.parentNode.removeChild(s);
-    }, 3200);
+    }, 2500);
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.18 → v1.7.19) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
+<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.18 → v1.7.20) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
      스타일 없는 본문(흰 배경·좌상단 큰 로고·글자)이 비치던 FOUC 를 없앤다.
      head 에서 styles.css 보다 먼저 해석되므로 첫 프레임부터
        · 배경은 #0e1116 단색, 넘침은 잠김,
        · 본문(#introSplash 제외 전부)은 opacity 0,
-       · 로고는 정확한 중앙 크기·자리에서 opacity 0 으로 대기
+       · 로고는 화면 정중앙에서 opacity 0 으로 대기
      → 어떤 움직임도 없이 '다크 화면 → 로고 1회 → 페이드아웃 → 홈'만 남는다.
      · 본문을 가리는 규칙은 html.intro-on:not(.intro-out) 에만 걸린다 → app.js 가 intro-out 을
        붙이는 순간 조건이 풀려, 오버레이가 걷히며 홈 화면이 그대로 드러난다(빈 화면 없음).
      · 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에는 #introSplash 를 숨기고 #0e1116 배경만
-       먼저 칠해, 흰 화면이 번쩍이지 않게 한다.
-     · 값은 styles.css 의 인트로 블록과 반드시 같게 유지한다(어긋나면 로고가 한 번 튄다). -->
+       먼저 칠해, 흰 화면이 번쩍이지 않게 한다. -->
 <style>
   /* 첫 0ms 배경 (v1.7.19) — 클래스 조건 없이 다크로 못 박는다.
      iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라, 상태바 스타일(default)과
@@ -93,51 +115,51 @@
      첫 프레임부터 흰색이 비칠 틈을 없앤다. 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에도
      같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
   html, body { margin: 0; background: #0e1116; color: #f4f5f7; }
-  /* 인트로가 꺼져 있으면 오버레이는 아예 그리지 않는다(스타일 없는 로고 노출 방지) */
+
+  /* ---------- 시작 인트로 (v1.7.20) — 인트로 규칙은 여기 한 곳에만 있다 ----------
+     · 오버레이: 화면 전체를 #0e1116 로 덮는다(터치는 통과).
+     · 로고: position:fixed + top/left 50% + translate(-50%,-50%) — flex 중앙 정렬을 쓰지 않는다.
+       이동·확대·키프레임 없음, 투명도만 바꾼다.
+     · styles.css 에는 인트로 규칙이 없다(v1.7.20 에서 삭제) — 사본이 둘이라 어긋나던 문제를 없앴다. */
   #introSplash { display: none; }
 
-  html.intro-on,
-  html.intro-on body {
-    margin: 0;
-    background: #0e1116 !important;
-    overflow: hidden !important;
-  }
-  /* 인트로 대기·등장 중에만 본문을 가린다 — intro-out 이 붙으면 이 규칙이 풀린다 */
-  html.intro-on:not(.intro-out) body > :not(#introSplash) {
-    opacity: 0;
-  }
+  html.intro-on { overflow: hidden; background: #0e1116 !important; }
   html.intro-on #introSplash {
+    display: block;
     position: fixed;
     inset: 0;
-    box-sizing: border-box;
     z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
     background: #0e1116;
     opacity: 1;
     pointer-events: none;
     -webkit-tap-highlight-color: transparent;
-    contain: layout paint;
   }
+  /* 인트로 대기·등장·머무는 동안에만 본문을 가린다 — intro-out 이 붙으면 이 규칙이 풀린다 */
+  html.intro-on:not(.intro-out) body > :not(#introSplash) { opacity: 0; }
+
+  /* 필기체 로고 — 화면 폭의 68%(최대 270px).
+     wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
+     min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을 맞춘다. */
   html.intro-on #introSplashMark {
     display: block;
+    position: fixed;
+    top: 50%;
+    left: 50%;
     width: calc(min(68vw, 270px) * 720 / 706);
     height: auto;
+    margin: 0;
+    transform: translate(-50%, -50%);
     opacity: 0;
-    transform: none;
+    transition: opacity 0.16s linear;
     backface-visibility: hidden;
-    animation: introMarkIn 0.20s ease-out forwards;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
   }
-  /* 로고 등장 키프레임을 인라인으로 옮겼다(v1.7.19) — styles.css(141KB)를 기다리지 않고
-     첫 페인트 직후 0.20초 만에 필기체 로고가 다 떠오른다. styles.css 안의 같은 이름 키프레임과
-     내용·길이가 같아야 하며(다르면 파일이 도착하는 순간 로고가 한 번 튄다), 인라인 규칙이
-     `html.intro-on #introSplashMark` 로 더 구체적이라 실제 등장 시간은 항상 이 값(0.20초)이다. */
-  @keyframes introMarkIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
+  /* 뷰포트가 확정된 뒤 watch 가 붙이는 클래스 — 로고는 이때 한 번, 제자리에서 나타난다 */
+  html.intro-go #introSplashMark { opacity: 1; }
+
+  /* 오버레이 전체 페이드아웃 — 배경과 로고가 한 겹으로 통째로 사라진다 */
   html.intro-out #introSplash {
     opacity: 0;
     transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
@@ -151,14 +173,15 @@
 </head>
 <body>
 
-<!-- 시작 인트로 (v1.7.17) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
-     필기체 로고(wordmark-white.png)가 opacity 0 → 1 로 0.24초 부드럽게 한 번 나타나고
-     (움직임·scale 없음), 잠깐 머문 뒤 오버레이 전체가 0.28초로 깔끔하게 페이드아웃하며
-     홈 화면이 드러난다. 시스템 시작 화면에는 로고가 없어 로고는 평생 한 번만 그려진다
-     → 위치 흔들림이 구조적으로 불가능하다.
-     html.intro-on 일 때만 그려지고, app.js가 페이드아웃을 끝내면 통째로 지운다. -->
-<div class="intro-splash" id="introSplash" aria-hidden="true">
-  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.20" width="720" height="146" alt="" decoding="sync" draggable="false">
+<!-- 시작 인트로 (v1.7.20) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
+     필기체 로고(wordmark-white.png)가 제자리에서 한 번 나타나고(투명도만 0 → 1, 0.16초),
+     잠깐 머문 뒤 오버레이 전체가 0.28초로 페이드아웃하며 홈 화면이 드러난다.
+     · 시스템 시작 화면(splash-dark-v2-*.png)에는 로고가 없다 → 로고는 앱 실행 동안 이 한 번만 그려진다.
+     · 로고 위치는 인라인 CSS 의 `position:fixed; top:50%; left:50%; translate(-50%,-50%)` 하나뿐이고,
+       뷰포트가 확정된 뒤에야 나타나므로 위아래로 움직일 구간이 없다.
+     · html.intro-on 일 때만 보이고, app.js 가 페이드아웃을 끝내면 통째로 지운다. -->
+<div id="introSplash" aria-hidden="true">
+  <img id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.20" width="720" height="146" alt="" decoding="sync" draggable="false">
 </div>
 
 <!-- 아이콘 심볼 -->
