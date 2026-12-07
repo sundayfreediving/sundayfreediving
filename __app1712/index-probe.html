@@ -127,7 +127,7 @@
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var t = Number(sessionStorage.getItem("sfd.introAt") || 0);
     var now = Date.now();
-    if (t && now - t < 4000) return;
+    if (!/[?&]noskip=1/.test(location.search) && t && now - t < 4000) return;
     sessionStorage.setItem("sfd.introAt", String(now));
     document.documentElement.classList.add("intro-on");
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
