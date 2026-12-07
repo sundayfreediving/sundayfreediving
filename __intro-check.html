@@ -124,5 +124,35 @@
   }, 500);
 })();
 </script>
+
+<iframe id="frame2" src="./index.html?real=1" style="position:fixed;left:-1200px;top:0;width:405px;height:844px;border:0"></iframe>
+<pre id="log2" style="position:fixed;left:460px;top:420px;width:900px;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:#9fb0c7">real-load: waiting…</pre>
+<script>
+(function () {
+  var f = document.getElementById('frame2');
+  var log = document.getElementById('log2');
+  var seen = { introOnAt: null, splashAt: null, t0: performance.now(), polls: 0 };
+  var iv = setInterval(function () {
+    seen.polls++;
+    var d;
+    try { d = f.contentDocument; } catch (e) { return; }
+    if (!d || !d.documentElement) return;
+    var t = performance.now() - seen.t0;
+    if (seen.introOnAt === null && d.documentElement.classList.contains('intro-on')) seen.introOnAt = Math.round(t);
+    if (seen.splashAt === null && d.getElementById('introSplash')) seen.splashAt = Math.round(t);
+    if (t > 3000) {
+      clearInterval(iv);
+      var m = d.querySelector('.topbar .brand-mark');
+      var s = d.getElementById('introSplash');
+      log.textContent = 'real-load: introOnSeen@' + seen.introOnAt + 'ms, splashSeen@' + seen.splashAt
+        + 'ms, polls=' + seen.polls
+        + '\nfinal: introOn=' + d.documentElement.classList.contains('intro-on')
+        + ', splash=' + !!s
+        + ', markOpacity=' + (m ? getComputedStyle(m).opacity : 'n/a')
+        + ', markRect=' + (m ? [m.getBoundingClientRect().left, m.getBoundingClientRect().top, m.getBoundingClientRect().width].map(Math.round).join(',') : 'n/a');
+    }
+  }, 8);
+})();
+</script>
 </body>
 </html>
