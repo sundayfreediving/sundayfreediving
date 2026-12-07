@@ -8,25 +8,32 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.19" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.20" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.19">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.20">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<!-- iOS 시작 화면 (v1.7.19) — media 쿼리에 `screen and` 와 `(orientation: portrait)` 를 명시한다.
-     iOS 는 이 링크들을 '홈 화면에 추가' 하는 순간 읽어 가므로, 조건이 하나라도 어긋나면
-     매칭에 실패해 기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다. -->
-<link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png?v=1.7.19" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1320x2868.png?v=1.7.19" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1170x2532.png?v=1.7.19" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1179x2556.png?v=1.7.19" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1284x2778.png?v=1.7.19" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-1290x2796.png?v=1.7.19" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-828x1792.png?v=1.7.19" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-750x1334.png?v=1.7.19" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<!-- iOS 시작 화면 (v1.7.20) — 파일 이름을 `splash-dark-v2-*.png` 로 **완전히 바꿨다**.
+     · v1.7.17 에서 내용은 이미 `#0e1116` 단색으로 바뀌었는데도, iOS 홈 화면 앱의 첫 프레임에는
+       예전 '흰 배경 + 표범 캐릭터' 이미지가 계속 떴다(2026-12-08 두 번째 녹화 f_057 확인).
+       iOS WebClip/Safari 가 `splash-*.png` 라는 **같은 파일 이름**의 캐시를 버리지 않고 재사용했기 때문이다.
+       (`?v=` 쿼리도, media 쿼리 보강도 이 캐시를 뚫지 못했다.)
+     · 그래서 같은 그림을 `splash-dark-v2-<W>x<H>.png` 새 이름으로 다시 올리고 `splash-*.png` 는 지웠다 —
+       예전 이름의 캐시가 다시 쓰일 길이 없다.
+     · media 쿼리에는 `screen and` 와 `(orientation: portrait)` 를 명시한다. iOS 는 이 링크들을
+       '홈 화면에 추가' 하는 순간 읽어 가므로, 조건이 하나라도 어긋나면 매칭에 실패해
+       기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다. -->
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1206x2622.png?v=1.7.20" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1320x2868.png?v=1.7.20" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1170x2532.png?v=1.7.20" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1179x2556.png?v=1.7.20" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1284x2778.png?v=1.7.20" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1290x2796.png?v=1.7.20" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-828x1792.png?v=1.7.20" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-750x1334.png?v=1.7.20" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- 상태바 스타일 (v1.7.19) — content="black"
@@ -40,7 +47,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="선데이">
 <!-- 시작 인트로(v1.7.18) — 첫 페인트 전에 켤지 정한다.
-     v1.7.17 부터 iOS 시스템 시작 화면(splash-*.png)은 로고 없는 #0e1116 단색이므로
+     v1.7.17 부터 iOS 시스템 시작 화면(splash-dark-v2-*.png — v1.7.20 에서 이름 변경)은 로고 없는 #0e1116 단색이므로
      로고는 웹 인트로(#introSplash)에서만 한 번 나타난다 → 위치를 맞출 오프셋 계산이 필요 없다.
      모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우
      (서비스워커 갱신 새로고침)에는 건너뛴다. -->
@@ -82,7 +89,7 @@
   /* 첫 0ms 배경 (v1.7.19) — 클래스 조건 없이 다크로 못 박는다.
      iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라, 상태바 스타일(default)과
      함께 0.15초짜리 '흰 화면 + 검은 시계'가 보였다(2026-12-08 실기기 녹화 f_046~f_051).
-     시작 화면(splash-*.png)·인트로 오버레이와 같은 #0e1116 을 html·body 기본값으로 깔아
+     시작 화면(splash-dark-v2-*.png)·인트로 오버레이와 같은 #0e1116 을 html·body 기본값으로 깔아
      첫 프레임부터 흰색이 비칠 틈을 없앤다. 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에도
      같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
   html, body { margin: 0; background: #0e1116; color: #f4f5f7; }
@@ -136,11 +143,11 @@
     transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   }
 </style>
-<link rel="stylesheet" href="./styles.css?v=1.7.19">
+<link rel="stylesheet" href="./styles.css?v=1.7.20">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.19"></script>
-<script defer src="./app.js?v=1.7.19"></script>
+<script defer src="./config.js?v=1.7.20"></script>
+<script defer src="./app.js?v=1.7.20"></script>
 </head>
 <body>
 
@@ -151,7 +158,7 @@
      → 위치 흔들림이 구조적으로 불가능하다.
      html.intro-on 일 때만 그려지고, app.js가 페이드아웃을 끝내면 통째로 지운다. -->
 <div class="intro-splash" id="introSplash" aria-hidden="true">
-  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.19" width="720" height="146" alt="" decoding="sync" draggable="false">
+  <img class="intro-splash-mark" id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.20" width="720" height="146" alt="" decoding="sync" draggable="false">
 </div>
 
 <!-- 아이콘 심볼 -->
@@ -288,7 +295,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.19" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.20" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
