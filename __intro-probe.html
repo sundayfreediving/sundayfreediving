@@ -9,8 +9,8 @@
 <script>
 (function () {
   var f = document.getElementById('frame'), log = document.getElementById('log');
-  var res = window.__result = { frames: [], samples: [], events: [], done: false };
-  var t0 = 0, last = 0, running = true;
+  var res = window.__result = { frames: [], samples: [], errors: [], layout: {}, done: false };
+  var t0 = 0, last = 0, running = true, hookedWin = null;
 
   function frameLoop(t) {
     if (last) res.frames.push(Math.round(t - last));
@@ -18,29 +18,49 @@
     if (running && t - t0 < 2000) requestAnimationFrame(frameLoop);
   }
 
+  function hook(win) {
+    if (!win || win === hookedWin) return;
+    hookedWin = win;
+    try {
+      win.addEventListener('error', function (e) {
+        res.errors.push({ type: 'error', msg: String(e.message || ''), src: String(e.filename || ''), line: e.lineno });
+      });
+      win.addEventListener('unhandledrejection', function (e) {
+        res.errors.push({ type: 'rejection', msg: String((e.reason && e.reason.message) || e.reason) });
+      });
+    } catch (err) { res.errors.push({ type: 'hookfail', msg: String(err) }); }
+  }
+
   function sample(d) {
     var p = d.getElementById('introSplashLogo');
     var m = d.querySelector('.topbar .brand-mark');
     var s = d.getElementById('introSplash');
     var cs = p ? getComputedStyle(p) : null;
-    return {
+    var row = {
       t: Math.round(performance.now() - t0),
       introOn: d.documentElement.classList.contains('intro-on'),
       splash: !!s,
-      plateOpacity: cs ? cs.opacity : null,
-      plateTransform: cs ? cs.transform : null,
-      plateLeft: p ? p.style.left : null,
-      plateWidth: p ? p.style.width : null,
-      markOpacity: m ? getComputedStyle(m).opacity : null
+      op: cs ? cs.opacity : null,
+      tf: cs ? cs.transform : null,
+      left: p ? p.style.left : null,
+      width: p ? p.style.width : null,
+      radius: p ? p.style.borderRadius : null,
+      border: p ? p.style.borderWidth : null,
+      mark: m ? getComputedStyle(m).opacity : null
     };
+    ['left', 'width', 'radius', 'border'].forEach(function (k) {
+      if (row[k] === null) return;
+      (res.layout[k] = res.layout[k] || {})[row[k]] = 1;
+    });
+    return row;
   }
 
-  // 측정은 새 탭 세션에서 — 인트로 4초 게이트를 지운다.
-  try { sessionStorage.removeItem('sfd.introAt'); } catch (e) {}
-
-  f.addEventListener('load', function () { window.__loaded = true; });
   var params = new URLSearchParams(location.search);
   var base = params.get('base') || './';
+  try { sessionStorage.removeItem('sfd.introAt'); } catch (e) {}
+
+  f.addEventListener('load', function () { hook(f.contentWindow); });
+  hook(f.contentWindow);
   f.src = base + 'index.html?probe=' + Date.now();
   t0 = performance.now();
   requestAnimationFrame(frameLoop);
@@ -48,12 +68,12 @@
   var iv = setInterval(function () {
     var d = f.contentDocument;
     if (!d || !d.documentElement) return;
-    var s = sample(d);
-    res.samples.push(s);
-    if (!res.firstSplash && s.introOn) res.firstSplash = s.t;
-    if (s.introOn && !res.introOnAt) res.introOnAt = s.t;
-    if (!s.introOn && s.splash === false && res.introOnAt && !res.finishedAt) res.finishedAt = s.t;
-  }, 40);
+    hook(f.contentWindow);
+    var row = sample(d);
+    res.samples.push(row);
+    if (row.introOn && !res.introOnAt) res.introOnAt = row.t;
+    if (res.introOnAt && !row.splash && !res.finishedAt) res.finishedAt = row.t;
+  }, 32);
 
   setTimeout(function () {
     running = false; clearInterval(iv);
@@ -61,24 +81,32 @@
     var m = d.querySelector('.topbar .brand-mark');
     var s = d.getElementById('introSplash');
     var app = d.getElementById('app');
-    var visible = app ? app.getBoundingClientRect().height : 0;
-    var base = res.frames.length ? Math.min.apply(null, res.frames.slice(1)) : 0;
-    var worst = res.frames.slice(1).filter(function (v) { return v > 90; });
+    var toastEl = d.querySelector('.toast');
+    var rect = m ? m.getBoundingClientRect() : null;
+    var withSplash = res.samples.filter(function (r) { return r.splash; });
+    var lastPlate = withSplash.length ? withSplash[withSplash.length - 1] : null;
+    var base40 = res.frames.length ? Math.min.apply(null, res.frames.slice(1)) : 0;
     res.summary = {
-      frameCount: res.frames.length,
-      baseFrame: base,
-      worst: worst,
-      over50: res.frames.slice(1).filter(function (v) { return v > 50; }).length,
+      frames: res.frames.length,
+      baseFrame: base40,
+      over50: res.frames.slice(1).filter(function (v) { return v > base40 * 1.4; }).length,
+      longest: Math.max.apply(null, res.frames.slice(1)),
       introOnAt: res.introOnAt,
       finishedAt: res.finishedAt,
       finalIntroOn: d.documentElement.classList.contains('intro-on'),
       finalSplash: !!s,
       markOpacity: m ? getComputedStyle(m).opacity : null,
-      appHeight: Math.round(visible),
-      homeText: (d.getElementById('view-home') || {}).textContent ? d.getElementById('view-home').textContent.replace(/\s+/g, ' ').slice(0, 90) : ''
+      brandRect: rect ? [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width)] : null,
+      lastPlate: lastPlate ? { t: lastPlate.t, left: lastPlate.left, width: lastPlate.width, tf: lastPlate.tf, op: lastPlate.op } : null,
+      layoutValues: res.layout,
+      appHeight: app ? Math.round(app.getBoundingClientRect().height) : 0,
+      toast: toastEl ? (toastEl.textContent || '').trim().slice(0, 80) : '',
+      homeText: (d.getElementById('view-home') ? d.getElementById('view-home').textContent : '').replace(/\s+/g, ' ').slice(0, 60),
+      errors: res.errors
     };
     res.done = true;
-    log.textContent = JSON.stringify(res.summary, null, 1) + '\nframes=' + JSON.stringify(res.frames);
+    log.textContent = JSON.stringify(res.summary, null, 1) + '\nframes=' + JSON.stringify(res.frames)
+      + '\ntransform samples=' + JSON.stringify(res.samples.filter(function (r, i) { return i % 4 === 0 && r.tf; }).map(function (r) { return [r.t, r.op, r.tf]; }));
   }, 2400);
 })();
 </script>

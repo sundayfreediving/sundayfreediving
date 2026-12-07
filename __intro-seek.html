@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>인트로 프레임 멈춤 (임시)</title>
+<style>body{margin:0;background:#000}#frame{position:fixed;left:0;top:0;width:390px;height:844px;border:0}</style>
+</head><body>
+<iframe id="frame"></iframe>
+<script>
+(function () {
+  var f = document.getElementById('frame');
+  var at = Number(new URLSearchParams(location.search).get('at') || 500);
+  var base = new URLSearchParams(location.search).get('base') || './';
+  try { sessionStorage.removeItem('sfd.introAt'); } catch (e) {}
+  var iv = setInterval(function () {
+    var d = f.contentDocument;
+    if (!d) return;
+    var anims = d.getAnimations ? d.getAnimations() : [];
+    if (!anims.length) return;
+    clearInterval(iv);
+    anims.forEach(function (a) {
+      try { a.pause(); a.currentTime = at; } catch (e) {}
+    });
+    document.title = 'paused@' + at + ' anims=' + anims.length;
+    window.__paused = { at: at, n: anims.length };
+  }, 25);
+  f.src = base + 'index.html?seek=' + Date.now();
+})();
+</script>
+</body></html>
