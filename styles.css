@@ -4258,7 +4258,7 @@ svg {
 
 .edu-preview-bar {
   position: sticky;
-  top: calc(var(--safe-top) + 54px);
+  top: calc(var(--safe-top) + 56px);
   z-index: 24;
   display: flex;
   align-items: center;
