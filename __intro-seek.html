@@ -44,6 +44,10 @@
     if (!plate.length) return;
     clearInterval(iv);
     plate.forEach(function (a) { try { a.pause(); a.currentTime = at; } catch (e) {} });
+    // CSS 안전장치(introFailsafe)가 2.85초 뒤 오버레이를 숨기지 않도록 취소
+    anims.forEach(function (a) {
+      if (a.effect && a.effect.target && a.effect.target.id === 'introSplash') { try { a.cancel(); } catch (e) {} }
+    });
     document.title = 'paused@' + at;
     window.__paused = true;
   }, 15);
