@@ -10027,41 +10027,41 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.10) ──
-  //  중앙의 로고를 잠깐 보여 주고(약 0.4초), 상단 바의 진짜 로고 자리로
-  //  크기를 줄이며 옮긴 뒤(약 0.47초) 오버레이를 지운다. 총 0.9초 남짓.
+  // ── 시작 인트로 (v1.7.11) ──
+  //  중앙의 로고를 잠깐 보여 주고(약 0.26초), 상단 바의 진짜 로고 자리로
+  //  크기를 줄이며 옮긴 뒤(약 0.4초) 오버레이를 지운다. 총 0.66초.
   //  · html.intro-on 은 index.html 인라인 스크립트가 첫 페인트 전에 붙인다.
   //    (모션 감소 설정·방금 본 경우에는 붙지 않으므로 여기서도 바로 끝난다.)
-  //  · 탭을 바꿔도 페이지를 다시 열지 않으므로 이 인트로는 새로 열 때만 한 번 돈다.
-  function playIntroSplash() {
+  //  · v1.7.10 은 애니메이션과 앱 초기화(boot: Supabase 연결·홈/일정/교육 탭 DOM 구성)를
+  //    동시에 돌려 메인 스레드가 막히며 프레임이 떨어졌다. v1.7.11 은
+  //    ① 좌표·크기는 애니메이션 전에 한 번만 재고(중간에 레이아웃을 읽지 않는다),
+  //    ② 움직임은 transform·opacity 만 쓰는 단일 WAAPI 애니메이션으로 컴포지터에서 돌리고,
+  //    ③ 앱 초기화는 인트로가 끝난 뒤에 시작한다(onDone) — 애니메이션과 겹치지 않는다.
+  function playIntroSplash(onDone) {
     var splash = $("#introSplash");
     var html = document.documentElement;
-    var running = html.classList.contains("intro-on");
-
-    function finish() {
-      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-      html.classList.remove("intro-on");
-    }
-
-    if (!running) {
-      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-      return;
-    }
-
     var plate = $("#introSplashLogo");
     var bg = $("#introSplashBg");
-    var glow = $("#introSplashGlow");
     var target = document.querySelector(".topbar .brand-mark");
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var finished = false;
 
-    if (reduce || !plate || !target || !bg || !plate.animate) {
+    function finish() {
+      if (finished) return;
+      finished = true;
+      // 앱 첫 화면을 먼저 그리고 오버레이를 걷는다 — 같은 프레임에 함께 그려져
+      // 오버레이가 사라진 직후 빈 화면이 보이지 않는다.
+      var next = onDone;
+      onDone = null;
+      if (typeof next === "function") next();
+      html.classList.remove("intro-on");
+      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+    }
+
+    if (!html.classList.contains("intro-on") || reduce || !plate || !bg || !target || !plate.animate) {
       finish();
       return;
     }
-
-    var HOLD = 400;   // 중앙에 머무는 시간(ms)
-    var MOVE = 470;   // 좌상단으로 옮겨 가는 시간(ms)
-    var EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
     var vw = html.clientWidth || window.innerWidth;
     var vh = window.innerHeight;
@@ -10069,57 +10069,56 @@
     var left = Math.round((vw - size) / 2);
     var centerTop = Math.round((vh - size) / 2);
 
+    // 도착 좌표는 애니메이션 전에 한 번만 잰다(상단 바는 sticky라 그 사이 움직이지 않는다).
+    var rect = target.getBoundingClientRect();
+    if (!rect.width) { finish(); return; }
+    var scale = rect.width / size;
+    var dx = (rect.left + rect.width / 2) - (left + size / 2);
+    var dy = (rect.top + rect.height / 2) - (centerTop + size / 2);
+
     // 상단 바 로고(.brand-mark 36px, 테두리 1.5px, 라디우스 11px)를 같은 비율로 키운 판.
+    // 이 값들은 애니메이션 전에 한 번 정하고 끝까지 그대로 둔다(리플로우 없음).
     plate.style.width = size + "px";
     plate.style.height = size + "px";
     plate.style.left = left + "px";
     plate.style.top = centerTop + "px";
     plate.style.borderWidth = (size * 1.5 / 36).toFixed(2) + "px";
     plate.style.borderRadius = (size * 11 / 36).toFixed(1) + "px";
-    plate.style.boxShadow = "0 " + Math.round(size * 6 / 36) + "px " + Math.round(size * 14 / 36) + "px rgba(0, 0, 0, 0.25)";
+    // 상단 바 로고의 그림자(0 6px 14px)를 같은 비율로 — 축소되면 정확히 맞는다.
+    plate.style.boxShadow = "0 " + (size * 6 / 36).toFixed(1) + "px " + (size * 14 / 36).toFixed(1) + "px rgba(0, 0, 0, 0.25)";
 
-    // 1) 살짝 떠오르며 자리 잡기
-    plate.animate(
-      [{ opacity: 0, transform: "scale(0.90)" }, { opacity: 1, transform: "scale(1)" }],
-      { duration: 280, delay: 30, easing: EASE, fill: "both" }
+    var HOLD = 260;   // 중앙에 머무는 시간(ms)
+    var MOVE = 400;   // 좌상단으로 옮겨 가는 시간(ms)
+    var ENTER = 210;  // 판이 떠오르는 시간(ms)
+    var TOTAL = HOLD + MOVE;
+    var EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+    // 로고 판: 하나의 애니메이션 안에서 ① 떠오르기 → ② 머무름 → ③ 좌상단 이동.
+    // 전 구간 transform·opacity 만 바꾼다(컴포지터 전용).
+    // 동시에 도는 애니메이션은 이것 하나 — 배경은 끝까지 단색으로 깔린다.
+    var logoAnim = plate.animate(
+      [
+        { opacity: 0, transform: "translate3d(0px, 0px, 0) scale(0.92)", offset: 0, easing: "ease-out" },
+        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: ENTER / TOTAL },
+        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: HOLD / TOTAL, easing: EASE },
+        { opacity: 1, transform: "translate3d(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px, 0) scale(" + scale.toFixed(4) + ")", offset: 1 }
+      ],
+      { duration: TOTAL, fill: "both" }
     );
-    if (glow) {
-      glow.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, delay: 60, easing: "ease-out", fill: "both" });
-    }
 
-    // 2) 잠깐 머문 뒤 좌상단으로 — 목표 위치는 그때 실제로 잰다(폰트·Safe area 반영)
-    window.setTimeout(function () {
-      var rect = target.getBoundingClientRect();
-      if (!rect.width) { finish(); return; }
-      var scale = rect.width / size;
-      var dx = (rect.left + rect.width / 2) - (left + size / 2);
-      var dy = (rect.top + rect.height / 2) - (centerTop + size / 2);
-
-      var move = plate.animate(
-        [
-          { transform: "translate(0px, 0px) scale(1)" },
-          { transform: "translate(" + dx.toFixed(2) + "px, " + dy.toFixed(2) + "px) scale(" + scale.toFixed(4) + ")" }
-        ],
-        { duration: MOVE, easing: EASE, fill: "both" }
-      );
-      // 배경·글로우는 로고보다 살짝 먼저 걷혀 앱이 드러난다.
-      bg.animate(
-        [{ opacity: 1 }, { opacity: 0 }],
-        { duration: 320, delay: 80, easing: "ease-out", fill: "both" }
-      );
-      if (glow) {
-        glow.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 60, easing: "ease-out", fill: "both" });
-      }
-
-      // 로고가 제자리에 닿는 프레임에 오버레이를 지우고 진짜 로고를 켠다.
-      move.addEventListener("finish", finish);
-      window.setTimeout(finish, MOVE + 300);
-    }, HOLD);
+    // 로고가 제자리에 닿는 순간(이 애니메이션의 finish)에 오버레이를 걷고 앱을 그린다.
+    // 오버레이는 그 전까지 단색으로 덮고 있으므로 중간에 빈 앱 화면이 비치지 않는다.
+    logoAnim.addEventListener("finish", finish);
 
     // 어떤 이유로든 인트로가 멈춰도 화면을 붙잡지 않도록 최종 안전장치
-    window.setTimeout(finish, 2000);
+    window.setTimeout(finish, TOTAL + 250);
   }
 
-  playIntroSplash();
-  boot();
+  // 앱 초기화는 인트로가 끝난 다음에 — 초기 DOM 구성이 애니메이션 프레임을 막지 않도록.
+  if (document.documentElement.classList.contains("intro-on")) {
+    playIntroSplash(boot);
+  } else {
+    playIntroSplash();
+    boot();
+  }
 })();

@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.10">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.11">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="apple-touch-startup-image" href="./icons/splash-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)">
@@ -28,7 +28,7 @@
 <!-- iOS 26+ 홈 화면 앱은 상태바 뒤로 내용을 그리면 Liquid Glass 블러가 덮인다.
      상태바 스타일 메타를 두지 않아야 페이지가 상태바 아래에서 시작하고 블러가 생기지 않는다. (v1.7.8) -->
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로(v1.7.10) — 첫 페인트 전에 켤지 정한다. 모션 감소 설정이거나
+<!-- 시작 인트로(v1.7.11) — 첫 페인트 전에 켤지 정한다. 모션 감소 설정이거나
      방금(4초 안) 인트로를 본 뒤 새로고침된 경우(서비스워커 갱신 새로고침)에는 건너뛴다. -->
 <script>
 (function () {
@@ -42,20 +42,20 @@
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<link rel="stylesheet" href="./styles.css?v=1.7.10">
+<link rel="stylesheet" href="./styles.css?v=1.7.11">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.10"></script>
-<script defer src="./app.js?v=1.7.10"></script>
+<script defer src="./config.js?v=1.7.11"></script>
+<script defer src="./app.js?v=1.7.11"></script>
 </head>
 <body>
 
-<!-- 시작 인트로 — 중앙의 로고가 잠깐 머물다 좌측 상단 제자리로 옮겨 간다 (v1.7.10).
-     html.intro-on 일 때만 그려지고, app.js가 옮기는 애니메이션을 끝내면 통째로 지운다. -->
+<!-- 시작 인트로 — 중앙의 로고가 잠깐 머물다 좌측 상단 제자리로 옮겨 간다 (v1.7.11).
+     html.intro-on 일 때만 그려지고, app.js가 옮기는 애니메이션을 끝내면 통째로 지운다.
+     배경은 단색 한 겹 + 로고 판 하나 — 로고 판은 transform·opacity 로만 움직인다. -->
 <div class="intro-splash" id="introSplash" aria-hidden="true">
   <div class="intro-splash-bg" id="introSplashBg"></div>
-  <div class="intro-splash-glow" id="introSplashGlow"></div>
-  <div class="intro-splash-logo" id="introSplashLogo"><img src="./icons/brand-logo.png?v=1.7.10" alt="" width="128" height="128"></div>
+  <div class="intro-splash-logo" id="introSplashLogo"><img src="./icons/brand-logo.png?v=1.7.11" alt="" width="128" height="128"></div>
 </div>
 
 <!-- 아이콘 심볼 -->
@@ -192,7 +192,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.10" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.11" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
