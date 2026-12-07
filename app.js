@@ -10101,15 +10101,18 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.16) ──
-  //  iOS 시스템 시작 화면(splash-*.png)과 똑같은 자리·크기·불투명도로 로고를 그대로
-  //  이어 놓고, 0.28초 머문 뒤 오버레이만 페이드아웃(0.28초)해 홈 화면을 드러낸다.
-  //  로고에는 등장 애니메이션·트랜지션이 없다 → 위아래 흔들림·깜빡임 0.
-  //  · 위치 보정: index.html 인라인 스크립트가 상태바 높이 차이를
-  //    --intro-offset-bottom 으로 넘기도 하고,
-  //    styles.css 의 .intro-splash padding-bottom 이 그만큼 중앙을 올린다.
+  // ── 시작 인트로 (v1.7.17) ──
+  //  v1.7.17 — iOS 시스템 시작 화면(splash-*.png)은 로고 없는 #0e1116 순수 단색이다.
+  //  그래서 필기체 로고는 이 웹 인트로에서 딱 한 번, 화면 정중앙에 opacity 0 → 1
+  //  (0.24초 ease-out)로 부드럽게 나타나고, 잠깐 머문 뒤 오버레이가 통째로 0.28초
+  //  페이드아웃하며 홈 화면을 드러낸다. 이동·scale·위치 보정이 없으므로 로고가
+  //  위아래로 흔들릴 자리가 없다(두 화면에 걸쳐 두 번 그려지지 않는다).
   //  · 홈 화면 그리기(startBoot)는 페이드아웃이 시작되는 순간 함께 시작해,
   //    오버레이가 사라질 때에는 이미 홈이 완성되어 있다(빈 화면 없음).
+  //  · 등장 시간은 styles.css 의 @keyframes introMarkIn 과 같게 맞춘다.
+  var INTRO_MARK_IN_MS = 240;   // 로고 페이드인 0.24초
+  var INTRO_HOLD_MS = 260;      // 다 나타난 뒤 머무는 시간
+
   function playIntroSplash(onDone) {
     var splash = $("#introSplash");
     var html = document.documentElement;
@@ -10123,7 +10126,7 @@
       if (finished) return;
       finished = true;
       if (!booted) boot();              // 안전장치 경로에서도 홈은 반드시 그린다
-      html.classList.remove("intro-on", "intro-go", "intro-out");
+      html.classList.remove("intro-on", "intro-out");
       if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
     }
 
@@ -10146,14 +10149,14 @@
       window.setTimeout(finish, 300);   // styles.css 페이드아웃 0.28초 + 여유
     }
 
-    // 로고가 화면에 그려진 뒤 0.28초 정지 → 오버레이 페이드아웃(0.28초).
-    // (로고 PNG 디코드가 늦으면 그 늦은 만큼 정지를 시작하지 않아 로고 없이
-    //  화면이 넘어가는 일이 없다. 총 인트로는 대개 0.6초 안쪽.)
+    // 로고 페이드인이 끝나고 잠깐 머문 뒤 → 오버레이 페이드아웃(0.28초).
+    // (로고 PNG 디코드가 늦으면 그 늦은 만큼 늦게 시작해, 로고가 나타나기 전에
+    //  화면이 넘어가는 일이 없다. 총 인트로는 대개 0.8초 안쪽.)
     var holdStarted = false;
     function startHold() {
       if (holdStarted) return;
       holdStarted = true;
-      window.setTimeout(boot, 280);   // 같은 화면으로 0.28초 머문 뒤 페이드아웃
+      window.setTimeout(boot, INTRO_MARK_IN_MS + INTRO_HOLD_MS);
     }
     if (mark.decode) {
       mark.decode().then(startHold, startHold);
