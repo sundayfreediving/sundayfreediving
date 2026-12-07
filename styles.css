@@ -140,16 +140,16 @@ svg {
   }
 }
 
-/* ---------- 시작 인트로 (v1.7.14) ----------
-   앱을 처음 열 때 화면 전체를 다크 배경(#0e1116)으로 덮고, 한가운데에 필기체
-   로고(wordmark-white.png)만 살짝 떠오르게 한 뒤 오버레이를 통째로 깔끔하게
-   페이드아웃해 홈 화면이 드러난다. html.intro-on 은 index.html 인라인 스크립트가
-   첫 페인트 전에 붙이고, app.js 가 페이드아웃을 끝내면 지운다.
-   v1.7.14 — 중앙 축소·좌상단 이동 인트로를 걷어내고 심플하게:
-   · 움직이는 것은 opacity 와 미세한 scale(0.97→1) 뿐 — transform·opacity 는
-     iOS 컴포지터에서 돌아 프레임이 끊기지 않는다.
-   · 흐름: ① 로고 등장·머무름 0.45초(페이드 0.28초 + 미세 확대 0.32초)
-           → ② 오버레이 전체 페이드아웃 0.32초 → 바로 홈 화면. 총 0.75~0.85초.
+/* ---------- 시작 인트로 (v1.7.16) ----------
+   iOS 시스템 시작 화면(splash-*.png)과 앱 인트로를 '한 장면처럼' 잇는다.
+   · 로고는 처음부터 opacity: 1 · transform: none — 등장 애니메이션도 트랜지션도 없다.
+     (v1.7.14 의 opacity 0→1 · scale(0.97→1) 이 시스템 화면 직후 '깜빡 + 커졌다 작아짐'의 원인이었다)
+   · 위치는 시스템 시작 화면과 같은 '물리 화면 정중앙'. iOS 홈 화면 앱은 상태바 아래에서
+     웹뷰가 시작해 innerHeight 가 screen.height 보다 작으므로, index.html 인라인
+     스크립트가 그 차이를 --intro-offset-bottom 으로 넘긴다. padding-bottom 이
+     중앙을 gap/2 만큼 위로 올려 정확히 screen.height / 2 에 맞춘다.
+   · 흐름: 시스템 시작 화면(로고 정지) → 웹 인트로(같은 위치·크기·불투명도로 0.28초 정지)
+           → 오버레이만 opacity 1→0 (0.28초 ease-out) → 홈 화면.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
    · app.js 가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
 .intro-splash { display: none; }
@@ -157,10 +157,12 @@ svg {
 html.intro-on .intro-splash {
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
   z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-bottom: var(--intro-offset-bottom, 0px);
   overflow: hidden;
   background: #0e1116;
   opacity: 1;
@@ -174,35 +176,29 @@ html.intro-on .intro-splash {
   to { opacity: 0; visibility: hidden; }
 }
 
-/* 필기체 로고 — 화면 폭의 68%(최대 270px). 등장은 opacity + 아주 작은 scale 뿐이라
-   iOS 사파리에서도 떠오르는 동안 프레임이 유지된다. */
+/* 필기체 로고 — 화면 폭의 68%(최대 270px), splash-*.png 와 같은 '보이는 잉크' 기준.
+   splash-*.png 는 로고의 보이는 부분(잉크) 폭을 min(68vw, 270px) 로 그렸다.
+   wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
+   min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해
+   잉크 폭을 시스템 시작 화면과 정확히 같게 맞춘다.
+   처음부터 완전히 불투명하고 제자리에 있다 — 나타나는 움직임이 없어야
+   시스템 시작 화면에서 넘어올 때 흔들리거나 깜빡이지 않는다. */
 .intro-splash-mark {
   display: block;
-  width: min(68vw, 270px);
+  width: calc(min(68vw, 270px) * 720 / 706);
   height: auto;
-  opacity: 0;
-  transform: scale(0.97);
-  transform-origin: center center;
-  will-change: opacity, transform;
+  opacity: 1;
+  transform: none;
   backface-visibility: hidden;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
-  transition:
-    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* app.js 가 첫 페인트 뒤에 붙이는 클래스 — 로고가 살짝 떠오른다. */
-html.intro-go .intro-splash-mark {
-  opacity: 1;
-  transform: scale(1);
-}
-
-/* 오버레이 전체 페이드아웃 — 배경·로고가 한 겹으로 통째로 사라진다. */
+/* 오버레이 전체 페이드아웃 — 배경과 로고가 한 겹으로 통째로 사라진다. */
 html.intro-out .intro-splash {
   opacity: 0;
-  transition: opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ---------- 상단 바 ----------
