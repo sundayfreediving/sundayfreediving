@@ -39,7 +39,9 @@
   try { sessionStorage.removeItem('sfd.introAt'); } catch (e) {}
 
   f.addEventListener('load', function () { window.__loaded = true; });
-  f.src = './index.html?probe=' + Date.now();
+  var params = new URLSearchParams(location.search);
+  var base = params.get('base') || './';
+  f.src = base + 'index.html?probe=' + Date.now();
   t0 = performance.now();
   requestAnimationFrame(frameLoop);
 
