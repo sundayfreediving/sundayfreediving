@@ -140,7 +140,7 @@ svg {
   }
 }
 
-/* ---------- 시작 인트로 (v1.7.11) ----------
+/* ---------- 시작 인트로 (v1.7.12) ----------
    앱을 처음 열 때 로고가 화면 중앙에 잠깐 머물다가, 상단 바 로고 자리로
    옮겨 가며 앱이 드러난다. html.intro-on 은 index.html의 인라인 스크립트가
    첫 페인트 전에 붙이고, app.js가 애니메이션을 마치면 지운다.
@@ -151,7 +151,9 @@ svg {
      매 프레임 리페인트가 모바일 GPU에 부담). 배경은 단색 한 겹.
    · 로고 판은 오버레이 안에서 absolute — iOS의 겹친 fixed 요소 합성 문제를 피한다.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
-   · app.js가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
+   · app.js가 어떤 이유로 못 돌아도 2.5초 뒤 스스로 걷힌다(아래 키프레임, opacity만).
+   v1.7.12 — 템포만 조정: 머무름 0.26→0.40초, 이동 0.40→0.66초(총 0.66→1.06초).
+   렉 0건 구조(컴포지터 전용·단일 애니메이션·boot 후행)는 그대로다. */
 .intro-splash { display: none; }
 
 html.intro-on .intro-splash {
@@ -163,7 +165,7 @@ html.intro-on .intro-splash {
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
   contain: layout paint;
-  animation: introFailsafe 0.25s linear 2.6s forwards;
+  animation: introFailsafe 0.25s linear 2.5s forwards;
 }
 
 @keyframes introFailsafe {
