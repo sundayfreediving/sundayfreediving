@@ -1,10 +1,10 @@
-/* 선데이프리다이빙 PWA — Service Worker (v1.7.8)
+/* 선데이프리다이빙 PWA — Service Worker (v1.7.9)
    · 페이지 이동(index.html) 은 항상 네트워크 우선 — 새 버전이 바로 반영되도록
    · ?v= 가 붙은 버전 관리 에셋(.js · .css)은 캐시 우선 — 재실행·재방문이 즉시 뜨도록
    · 그 밖의 파일은 캐시 우선 + 뒤에서 조용히 갱신
    · 오프라인일 때만 캐시로 대체
 */
-const VERSION = "1.7.8";
+const VERSION = "1.7.9";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
 const APP_SHELL = [
