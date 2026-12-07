@@ -10101,16 +10101,13 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.14) ──
-  //  사용자가 원한 흐름 그대로 — 다크 화면 한가운데에 필기체 로고만 살짝 떠오르고
-  //  (0.45초), 오버레이가 통째로 깔끔하게 페이드아웃되며 홈 화면이 드러난다(0.32초).
-  //  총 0.75~0.85초.
-  //
-  //  v1.7.13 까지의 "중앙 축소 → 좌상단 이동" 애니메이션은 모두 걷어냈다.
-  //  움직이는 것은 opacity 와 미세한 scale(0.97→1) 뿐이라 transform·opacity 만
-  //  컴포지터에서 돌고, 사라지는 동안에도 메인 스레드가 비어 있다.
-  //  · html.intro-on 은 index.html 인라인 스크립트가 첫 페인트 전에 붙인다.
-  //    (모션 감소 설정·방금 본 경우에는 붙지 않으므로 여기서도 바로 끝난다.)
+  // ── 시작 인트로 (v1.7.16) ──
+  //  iOS 시스템 시작 화면(splash-*.png)과 똑같은 자리·크기·불투명도로 로고를 그대로
+  //  이어 놓고, 0.28초 머문 뒤 오버레이만 페이드아웃(0.28초)해 홈 화면을 드러낸다.
+  //  로고에는 등장 애니메이션·트랜지션이 없다 → 위아래 흔들림·깜빡임 0.
+  //  · 위치 보정: index.html 인라인 스크립트가 상태바 높이 차이를
+  //    --intro-offset-bottom 으로 넘기도 하고,
+  //    styles.css 의 .intro-splash padding-bottom 이 그만큼 중앙을 올린다.
   //  · 홈 화면 그리기(startBoot)는 페이드아웃이 시작되는 순간 함께 시작해,
   //    오버레이가 사라질 때에는 이미 홈이 완성되어 있다(빈 화면 없음).
   function playIntroSplash(onDone) {
@@ -10146,18 +10143,24 @@
       if (typeof onDone === "function") onDone();
       onDone = null;
       html.classList.add("intro-out");
-      window.setTimeout(finish, 340);   // styles.css 페이드아웃 0.32초 + 여유
+      window.setTimeout(finish, 300);   // styles.css 페이드아웃 0.28초 + 여유
     }
 
-    // 첫 페인트(한 프레임) 뒤에 목표값 클래스를 붙여 등장 transition 을 시작한다.
-    // 페이드아웃은 "문서를 연 뒤 0.5초"에 시작한다 — 스크립트(defer·CDN)가 늦게 돌아도
-    // 전체 인트로가 길어지지 않게 performance.now()(문서 시작 기준)로 남은 시간만 기다린다.
-    // 등장(0.28초)이 끝나고 잠깐 머문 뒤 사라지도록 최소 0.32초는 보장한다.
-    var hold = Math.max(320, 500 - Math.round(performance.now()));
-    window.requestAnimationFrame(function () {
-      html.classList.add("intro-go");
-      window.setTimeout(boot, hold);   // 문서 기준 약 0.50초 → 전체 약 0.79~0.85초
-    });
+    // 로고가 화면에 그려진 뒤 0.28초 정지 → 오버레이 페이드아웃(0.28초).
+    // (로고 PNG 디코드가 늦으면 그 늦은 만큼 정지를 시작하지 않아 로고 없이
+    //  화면이 넘어가는 일이 없다. 총 인트로는 대개 0.6초 안쪽.)
+    var holdStarted = false;
+    function startHold() {
+      if (holdStarted) return;
+      holdStarted = true;
+      window.setTimeout(boot, 280);   // 같은 화면으로 0.28초 머문 뒤 페이드아웃
+    }
+    if (mark.decode) {
+      mark.decode().then(startHold, startHold);
+      window.setTimeout(startHold, 400);
+    } else {
+      startHold();
+    }
 
     // 어떤 이유로든 인트로가 멈춰도 화면을 붙잡지 않도록 최종 안전장치
     window.setTimeout(function () { boot(); }, 1200);
