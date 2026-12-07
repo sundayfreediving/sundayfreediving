@@ -295,6 +295,15 @@
   // 같은 세션을 두 번 처리해 부팅 때 API를 중복 호출하던 문제를 막는다 (v1.7.1)
   var lastSessionSig = null;
 
+  // ── 시작 인트로 · 부팅 순서 상태 (v1.7.13) ──
+  //  introActive 인 동안에는 세션 반영(기기 동기화·교육 데이터·관리자 화면 다시 그리기)과
+  //  화면 그리기를 미루고, 네트워크만 먼저 받는다. 인트로가 끝나면 startBoot()가 한 번에 처리한다.
+  var introActive = false;
+  var pendingSession = null;
+  var prefetchPromise = null;
+  var prefetchResult = null;
+  var bootDone = false;
+
   function cloudConfigured() {
     return !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
   }
@@ -345,6 +354,9 @@
 
   function applySession(session) {
     var user = session && session.user ? session.user : null;
+    // 인트로가 도는 중이면 세션 반영을 미룬다 — 기기 동기화·교육 데이터 로드·관리자 화면
+    // 다시 그리기가 애니메이션 프레임을 막지 않도록. startBoot()가 인트로 직후 다시 부른다. (v1.7.13)
+    if (introActive && user) { pendingSession = session; return; }
     var sig = user ? (String(user.id) + "|" + String(session.access_token || "")) : "";
     // 같은 세션이 다시 들어오면(부팅 직후 INITIAL_SESSION · 같은 토큰 재통지) 아무것도 다시 하지 않습니다.
     if (sig && sig === lastSessionSig) return;
@@ -967,7 +979,7 @@
   function saveLocalPosts() { lsSet("sfd.posts", state.posts); }
   function saveLocalComments() { lsSet("sfd.comments", state.comments); }
 
-  async function refreshSchedules() {
+  async function refreshSchedules(opts) {
     if (useCloud()) {
       if (!state.cloudReady) await ensureCloud();
       if (useCloud() && sb) {
@@ -983,7 +995,8 @@
       state.schedules = localSchedules();
     }
     sortSchedules(state.schedules);
-    refreshScheduleViews();
+    // silent — 인트로가 도는 동안 미리 받기만 하고 화면은 건드리지 않는다 (v1.7.13)
+    if (!(opts && opts.silent)) refreshScheduleViews();
   }
 
   // 부팅 때 boot() 과 로그인 동기화가 거의 동시에 부르므로, 이미 받는 중이면 그 요청을 함께 기다린다 (v1.7.1)
@@ -1010,7 +1023,7 @@
     return regsPromise;
   }
 
-  async function refreshPosts() {
+  async function refreshPosts(opts) {
     if (useCloud()) {
       if (!state.cloudReady) await ensureCloud();
       if (useCloud() && sb) {
@@ -1029,7 +1042,7 @@
       state.posts = localPosts();
       state.comments = localComments();
     }
-    renderPosts();
+    if (!(opts && opts.silent)) renderPosts();
   }
 
   async function saveScheduleRecord(payload, id) {
@@ -9819,15 +9832,21 @@
     eqRenderValue(false);
   }
 
-  // ---------- 시작 ----------
-  async function boot() {
+  // ---------- 시작 (v1.7.13) ----------
+  //  부팅을 셋으로 나눴다.
+  //   ① startPrefetch() — 네트워크(세션·일정·버디 글·신청 수)만 먼저 받아 둔다.
+  //      스크립트가 도는 즉시(0ms) 출발해, 인트로가 도는 0.9초 동안 응답이 이미 도착한다.
+  //   ② bootLocal() — 이 기기 값 초기화와 첫 화면 그리기. 인트로가 끝나는 순간 한 번에 돈다.
+  //   ③ applyPrefetched() — ①에서 이미 받아 둔 데이터를 화면에 얹는다(그리는 일만 남아 있다).
+  //  이렇게 나눠 두면 애니메이션 도중에는 메인 스레드가 비어 있고(프레임 유지),
+  //  인트로가 끝나는 순간에는 데이터가 이미 손에 들어와 있어 체감 부팅이 빨라진다.
+  function bootLocal() {
     loadPrefs();
     prefs.muted = !!prefs.muted;
     state.pb = prefs.pb;
     state.tableType = prefs.tableType;
     state.history = lsGet("sfd.history", []);
     state.logbook = lsGet("sfd.logbook", []);
-    state.isAdmin = false;
     state.viewMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     state.selected = todayKey();
     var logDateEl = $("#logDateInput");
@@ -9850,35 +9869,90 @@
     if (tabParam) setTab(tabParam);
 
     if (!cloudConfigured()) {
+      // 로컬 체험 모드 — 네트워크가 없으니 여기서 바로 이 기기 값을 읽어 그린다.
       $("#modePill").hidden = false;
       seedIfNeeded();
-      await refreshSchedules().catch(function (e) { console.warn(e); });
-      await refreshPosts().catch(function (e) { console.warn(e); });
-      renderScheduleChrome();
+      refreshSchedules().catch(function (e) { console.warn(e); });
+      refreshPosts().catch(function (e) { console.warn(e); });
       return;
-    }
-
-    var ok = await ensureCloud();
-    if (!ok || !useCloud()) {
-      // 클라우드 연결 실패 → 로컬 체험 모드로 계속 사용
-      $("#modePill").hidden = false;
-      seedIfNeeded();
-      await refreshSchedules().catch(function () {});
-      await refreshPosts().catch(function () {});
-      renderScheduleChrome();
-      toast("클라우드에 연결하지 못해 체험 모드로 열었어요.");
-      return;
-    }
-
-    $("#modePill").hidden = true;
-    try {
-      await Promise.all([refreshSchedules(), refreshPosts(), refreshRegistrations()]);
-    } catch (err) {
-      console.error(err);
-      toast("데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
     }
     initLicenseVault();
+  }
+
+  // 네트워크만 먼저 받아 둔다 — 화면은 건드리지 않는다(silent).
+  function startPrefetch() {
+    if (prefetchPromise) return prefetchPromise;
+
+    function localFill() {
+      return Promise.all([
+        refreshSchedules({ silent: true }),
+        refreshPosts({ silent: true })
+      ]);
+    }
+
+    prefetchPromise = (function () {
+      if (!cloudConfigured()) return Promise.resolve({ mode: "local" });
+      return ensureCloud().then(function (ok) {
+        if (!ok || !useCloud()) {
+          // 클라우드 연결 실패 → 로컬 체험 모드로 계속 사용
+          return localFill().then(function () { return { mode: "fallback" }; });
+        }
+        return Promise.all([
+          refreshSchedules({ silent: true }),
+          refreshPosts({ silent: true }),
+          refreshRegistrations()
+        ]).then(function () { return { mode: "ok" }; });
+      });
+    })().then(function (result) {
+      prefetchResult = result;
+      return result;
+    }, function (err) {
+      console.warn("[SFD] 데이터 미리 받기 실패", err);
+      prefetchResult = { mode: "error" };
+      return prefetchResult;
+    });
+
+    return prefetchPromise;
+  }
+
+  // 미리 받기가 끝났으면 곧바로, 아직이면 도착하는 대로 cb를 부른다.
+  function whenPrefetched(cb) {
+    var p = prefetchPromise || startPrefetch();
+    p.then(function (result) { cb(prefetchResult || result); });
+  }
+
+  // 이미 받아 둔 데이터를 화면에 얹는다 — 그리는 일만 남아 있다.
+  function applyPrefetched(result) {
+    if (!result || result.mode === "local") return;
+    if (result.mode === "fallback") {
+      $("#modePill").hidden = false;
+      seedIfNeeded();
+      Promise.all([refreshSchedules(), refreshPosts()]).catch(function () {}).then(function () {
+        renderScheduleChrome();
+        toast("클라우드에 연결하지 못해 체험 모드로 열었어요.");
+      });
+      return;
+    }
+    $("#modePill").hidden = true;
     renderScheduleChrome();
+    renderPosts();
+    if (result.mode === "error") {
+      toast("데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+  }
+
+  // 인트로가 끝나는 순간 — 미뤄 둔 세션 반영과 첫 화면 그리기를 여기서 한 번에 한다.
+  function startBoot() {
+    if (bootDone) return;
+    bootDone = true;
+    introActive = false;
+    bootLocal();
+    if (pendingSession) {
+      var session = pendingSession;
+      pendingSession = null;
+      applySession(session);
+    }
+    whenPrefetched(applyPrefetched);
   }
 
   var LICENSE_KEY = "sfd.licensePhoto";
@@ -10027,27 +10101,32 @@
     });
   }
 
-  // ── 시작 인트로 (v1.7.12) ──
-  //  중앙의 로고를 보여 주며 자리 잡게 하고(약 0.40초), 상단 바의 진짜 로고 자리로
-  //  크기를 줄이며 옮긴 뒤(약 0.66초) 오버레이를 지운다. 총 약 1.06초.
-  //  v1.7.12 — v1.7.11(총 0.66초)이 너무 빨리 지나가 "급하다"는 피드백에 맞춰
-  //  머무름을 늘리고 이동을 길게 늦추되, 렉 0건 구조(단일 컴포지터 애니메이션·
-  //  transform·opacity 전용·boot 후행)는 그대로 유지했다.
+  // ── 시작 인트로 (v1.7.13) ──
+  //  사용자가 원한 흐름 그대로 — ① 중앙에 등장(0.20초) → ② 제자리에서 36px 네모로
+  //  축소(0.20~0.60초) → ③ 작아진 네모가 좌상단 로고 자리로 이동(0.52~0.90초).
+  //  ②의 끝자락과 ③의 시작이 0.08초 겹쳐 두 동작이 끊김 없이 이어진다. 전체 0.90초.
+  //
+  //  v1.7.12 의 버벅임 원인 — 축소와 이동이 한 요소의 같은 transform 안에서 동시에
+  //  일어나 두 커브가 섞였고, 4키 WAAPI 애니메이션은 중간 키(offset)마다 속도가 0으로
+  //  떨어져 0.66초짜리 이동 안에서 두 번 "멈칫"했다.
+  //  v1.7.13 은 겹을 둘로 나눠 한 겹이 한 가지만 맡게 했다.
+  //    · 바깥(#introSplashLogo)  = translate + opacity  (옮겨 가기·등장)
+  //    · 안쪽(#introSplashPlate) = scale                (제자리에서 작아지기)
+  //  각 겹은 시작·끝 두 값만 가진 CSS transition 하나로 돌아 커브가 꺾이지 않고,
+  //  transform·opacity 만 바꾸므로 iOS 컴포지터에서 프레임이 유지된다.
+  //  · 좌표·크기·테두리·라디우스·그림자는 시작 전에 한 번만 정하고 끝까지 그대로 둔다.
+  //  · 판은 자식 없는 배경 한 겹(brand-logo.png) — overflow·자식 클립·마스크가 없다.
   //  · html.intro-on 은 index.html 인라인 스크립트가 첫 페인트 전에 붙인다.
   //    (모션 감소 설정·방금 본 경우에는 붙지 않으므로 여기서도 바로 끝난다.)
-  //  · v1.7.10 은 애니메이션과 앱 초기화(boot: Supabase 연결·홈/일정/교육 탭 DOM 구성)를
-  //    동시에 돌려 메인 스레드가 막히며 프레임이 떨어졌다. v1.7.11 은
-  //    ① 좌표·크기는 애니메이션 전에 한 번만 재고(중간에 레이아웃을 읽지 않는다),
-  //    ② 움직임은 transform·opacity 만 쓰는 단일 WAAPI 애니메이션으로 컴포지터에서 돌리고,
-  //    ③ 앱 초기화는 인트로가 끝난 뒤에 시작한다(onDone) — 애니메이션과 겹치지 않는다.
   function playIntroSplash(onDone) {
     var splash = $("#introSplash");
     var html = document.documentElement;
-    var plate = $("#introSplashLogo");
-    var bg = $("#introSplashBg");
+    var move = $("#introSplashLogo");
+    var plate = $("#introSplashPlate");
     var target = document.querySelector(".topbar .brand-mark");
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var finished = false;
+    var landing = false;
 
     function finish() {
       if (finished) return;
@@ -10057,75 +10136,83 @@
       var next = onDone;
       onDone = null;
       if (typeof next === "function") next();
-      html.classList.remove("intro-on");
+      html.classList.remove("intro-on", "intro-go");
       if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
     }
 
-    if (!html.classList.contains("intro-on") || reduce || !plate || !bg || !target || !plate.animate) {
+    if (!html.classList.contains("intro-on") || reduce || !move || !plate || !target) {
       finish();
       return;
     }
 
     var vw = html.clientWidth || window.innerWidth;
     var vh = window.innerHeight;
-    var size = Math.round(Math.max(88, Math.min(116, vw * 0.28)));
+    var size = Math.round(Math.max(92, Math.min(112, vw * 0.27)));
     var left = Math.round((vw - size) / 2);
     var centerTop = Math.round((vh - size) / 2);
 
-    // 도착 좌표는 애니메이션 전에 한 번만 잰다(상단 바는 sticky라 그 사이 움직이지 않는다).
+    // 도착 좌표는 시작 전에 한 번만 잰다(상단 바는 sticky라 그 사이 움직이지 않는다).
     var rect = target.getBoundingClientRect();
     if (!rect.width) { finish(); return; }
-    var scale = rect.width / size;
-    var dx = (rect.left + rect.width / 2) - (left + size / 2);
-    var dy = (rect.top + rect.height / 2) - (centerTop + size / 2);
+    var scaleEnd = rect.width / size;
+    var dx = Math.round((rect.left + rect.width / 2) - (left + size / 2));
+    var dy = Math.round((rect.top + rect.height / 2) - (centerTop + size / 2));
 
-    // 상단 바 로고(.brand-mark 36px, 테두리 1.5px, 라디우스 11px)를 같은 비율로 키운 판.
-    // 이 값들은 애니메이션 전에 한 번 정하고 끝까지 그대로 둔다(리플로우 없음).
-    plate.style.width = size + "px";
-    plate.style.height = size + "px";
-    plate.style.left = left + "px";
-    plate.style.top = centerTop + "px";
+    // 판 자리 — 여기서 한 번만 정하고 애니메이션 중에는 건드리지 않는다(리플로우 없음).
+    move.style.width = size + "px";
+    move.style.height = size + "px";
+    move.style.left = left + "px";
+    move.style.top = centerTop + "px";
+    // 상단 바 로고(.brand-mark 36px, 테두리 1.5px, 라디우스 11px, 그림자 0 6px 14px)를
+    // 같은 비율로 키운 판 — 다 줄면 상단 바 로고와 정확히 겹친다.
     plate.style.borderWidth = (size * 1.5 / 36).toFixed(2) + "px";
     plate.style.borderRadius = (size * 11 / 36).toFixed(1) + "px";
-    // 상단 바 로고의 그림자(0 6px 14px)를 같은 비율로 — 축소되면 정확히 맞는다.
     plate.style.boxShadow = "0 " + (size * 6 / 36).toFixed(1) + "px " + (size * 14 / 36).toFixed(1) + "px rgba(0, 0, 0, 0.25)";
+    // 도착 좌표·최종 배율은 CSS 변수로 넘긴다 — transition 이 목표값으로 넘어간다.
+    splash.style.setProperty("--intro-dx", dx + "px");
+    splash.style.setProperty("--intro-dy", dy + "px");
+    splash.style.setProperty("--intro-scale", scaleEnd.toFixed(4));
 
-    var HOLD = 400;   // 중앙에 떠올라 머무는 시간(ms) — 이 시점에서 이동을 시작한다
-    var MOVE = 660;   // 좌상단으로 옮겨 가는 시간(ms)
-    var ENTER = 340;  // 판이 떠오르는 시간(ms) — HOLD 안에서 천천히 자리 잡는다
-    var TOTAL = HOLD + MOVE;
-    // 떠오르기는 부드럽게 안착(ease-out 계열), 이동은 천천히 가속해 천천히 안착(ease-in-out).
-    // v1.7.11의 cubic-bezier(0.22, 1, 0.36, 1)은 이동 거리의 3분의 2를 첫 0.13초에 끝내
-    // 시작이 "훅" 튀는 느낌을 준다 — 이동 구간만 가감속 곡선으로 바꿔 출발·안착을 고르게 했다.
-    var ENTER_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-    var MOVE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+    // 이동이 끝나는 시점(0.90초). 축소(0.20~0.60초)가 먼저 끝나고 이동(0.52~0.90초)이
+    // 그 끝자락에 겹쳐 시작한다 — styles.css 의 transition 시간과 맞춰 둔 값이다.
+    var LAND_AT = 900;
+    var GRACE = 120;   // 미리 받은 데이터가 곧 도착하면 그걸 함께 그린 뒤 오버레이를 걷는다
 
-    // 로고 판: 하나의 애니메이션 안에서 ① 떠오르기 → ② 머무름 → ③ 좌상단 이동.
-    // 전 구간 transform·opacity 만 바꾼다(컴포지터 전용).
-    // 동시에 도는 애니메이션은 이것 하나 — 배경은 끝까지 단색으로 깔린다.
-    var logoAnim = plate.animate(
-      [
-        { opacity: 0, transform: "translate3d(0px, 0px, 0) scale(0.92)", offset: 0, easing: ENTER_EASE },
-        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: ENTER / TOTAL },
-        { opacity: 1, transform: "translate3d(0px, 0px, 0) scale(1)", offset: HOLD / TOTAL, easing: MOVE_EASE },
-        { opacity: 1, transform: "translate3d(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px, 0) scale(" + scale.toFixed(4) + ")", offset: 1 }
-      ],
-      { duration: TOTAL, fill: "both" }
-    );
+    // 제자리에 닿는 순간 — 데이터가 이미 와 있으면 바로, 아직이면 120ms까지만 기다린 뒤 걷는다.
+    function land() {
+      if (landing || finished) return;
+      landing = true;
+      if (prefetchResult) { finish(); return; }
+      var timer = window.setTimeout(finish, GRACE);
+      whenPrefetched(function () {
+        window.clearTimeout(timer);
+        finish();
+      });
+    }
 
-    // 로고가 제자리에 닿는 순간(이 애니메이션의 finish)에 오버레이를 걷고 앱을 그린다.
-    // 오버레이는 그 전까지 단색으로 덮고 있으므로 중간에 빈 앱 화면이 비치지 않는다.
-    logoAnim.addEventListener("finish", finish);
+    // 첫 페인트(한 프레임) 뒤에 목표값 클래스를 붙여 transition 을 시작한다.
+    window.requestAnimationFrame(function () {
+      html.classList.add("intro-go");
+      // 이동의 transform transition 이 끝나면 걷고, 못 받아도 시간으로 한 번 더 잡는다.
+      move.addEventListener("transitionend", function (e) {
+        if (e.target === move && e.propertyName === "transform") land();
+      });
+      window.setTimeout(land, LAND_AT + 40);
+    });
 
     // 어떤 이유로든 인트로가 멈춰도 화면을 붙잡지 않도록 최종 안전장치
-    window.setTimeout(finish, TOTAL + 250);
+    window.setTimeout(finish, LAND_AT + GRACE + 600);
   }
 
-  // 앱 초기화는 인트로가 끝난 다음에 — 초기 DOM 구성이 애니메이션 프레임을 막지 않도록.
-  if (document.documentElement.classList.contains("intro-on")) {
-    playIntroSplash(boot);
+  // ── 부팅 순서 ──
+  //  인트로가 있으면 네트워크를 즉시(0ms) 출발시켜 인트로가 도는 동안 응답을 받아 두고,
+  //  인트로가 끝나는 순간(또는 모션 감소로 건너뛴 즉시) 화면을 그린 뒤 받아 둔 데이터를 얹는다.
+  introActive = document.documentElement.classList.contains("intro-on");
+  if (introActive) {
+    startPrefetch();
+    playIntroSplash(startBoot);
   } else {
     playIntroSplash();
-    boot();
+    startBoot();
   }
 })();
