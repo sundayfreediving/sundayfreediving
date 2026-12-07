@@ -15,6 +15,9 @@
   var patched = false;
   function patch(win) {
     if (patched || !win || !win.Node) return;
+    var href = '';
+    try { href = win.location.href; } catch (e) { return; }
+    if (href.indexOf('index.html') < 0) return;
     patched = true;
     var rc = win.Node.prototype.removeChild;
     win.Node.prototype.removeChild = function (n) {
