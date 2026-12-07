@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>인트로 측정 (임시)</title>
+<style>body{margin:0;font:12px/1.4 ui-monospace,monospace;background:#111;color:#ddd}
+#log{white-space:pre-wrap;padding:8px}#frame{position:fixed;right:8px;bottom:8px;width:390px;height:844px;border:1px solid #444;transform:scale(.45);transform-origin:100% 100%}</style>
+</head><body>
+<pre id="log">measuring…</pre>
+<iframe id="frame" style="display:none"></iframe>
+<script>
+(function () {
+  var f = document.getElementById('frame'), log = document.getElementById('log');
+  var res = window.__result = { frames: [], samples: [], events: [], done: false };
+  var t0 = 0, last = 0, running = true;
+
+  function frameLoop(t) {
+    if (last) res.frames.push(Math.round(t - last));
+    last = t;
+    if (running && t - t0 < 2000) requestAnimationFrame(frameLoop);
+  }
+
+  function sample(d) {
+    var p = d.getElementById('introSplashLogo');
+    var m = d.querySelector('.topbar .brand-mark');
+    var s = d.getElementById('introSplash');
+    var cs = p ? getComputedStyle(p) : null;
+    return {
+      t: Math.round(performance.now() - t0),
+      introOn: d.documentElement.classList.contains('intro-on'),
+      splash: !!s,
+      plateOpacity: cs ? cs.opacity : null,
+      plateTransform: cs ? cs.transform : null,
+      plateLeft: p ? p.style.left : null,
+      plateWidth: p ? p.style.width : null,
+      markOpacity: m ? getComputedStyle(m).opacity : null
+    };
+  }
+
+  // 측정은 새 탭 세션에서 — 인트로 4초 게이트를 지운다.
+  try { sessionStorage.removeItem('sfd.introAt'); } catch (e) {}
+
+  f.addEventListener('load', function () { window.__loaded = true; });
+  f.src = './index.html?probe=' + Date.now();
+  t0 = performance.now();
+  requestAnimationFrame(frameLoop);
+
+  var iv = setInterval(function () {
+    var d = f.contentDocument;
+    if (!d || !d.documentElement) return;
+    var s = sample(d);
+    res.samples.push(s);
+    if (!res.firstSplash && s.introOn) res.firstSplash = s.t;
+    if (s.introOn && !res.introOnAt) res.introOnAt = s.t;
+    if (!s.introOn && s.splash === false && res.introOnAt && !res.finishedAt) res.finishedAt = s.t;
+  }, 40);
+
+  setTimeout(function () {
+    running = false; clearInterval(iv);
+    var d = f.contentDocument;
+    var m = d.querySelector('.topbar .brand-mark');
+    var s = d.getElementById('introSplash');
+    var app = d.getElementById('app');
+    var visible = app ? app.getBoundingClientRect().height : 0;
+    var base = res.frames.length ? Math.min.apply(null, res.frames.slice(1)) : 0;
+    var worst = res.frames.slice(1).filter(function (v) { return v > 90; });
+    res.summary = {
+      frameCount: res.frames.length,
+      baseFrame: base,
+      worst: worst,
+      over50: res.frames.slice(1).filter(function (v) { return v > 50; }).length,
+      introOnAt: res.introOnAt,
+      finishedAt: res.finishedAt,
+      finalIntroOn: d.documentElement.classList.contains('intro-on'),
+      finalSplash: !!s,
+      markOpacity: m ? getComputedStyle(m).opacity : null,
+      appHeight: Math.round(visible),
+      homeText: (d.getElementById('view-home') || {}).textContent ? d.getElementById('view-home').textContent.replace(/\s+/g, ' ').slice(0, 90) : ''
+    };
+    res.done = true;
+    log.textContent = JSON.stringify(res.summary, null, 1) + '\nframes=' + JSON.stringify(res.frames);
+  }, 2400);
+})();
+</script>
+</body></html>
