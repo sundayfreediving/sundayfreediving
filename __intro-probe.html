@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>인트로 측정 (임시)</title>
 <style>body{margin:0;font:12px/1.4 ui-monospace,monospace;background:#111;color:#ddd}
-#log{white-space:pre-wrap;padding:8px}#frame{position:fixed;right:8px;bottom:8px;width:390px;height:844px;border:1px solid #444;transform:scale(.45);transform-origin:100% 100%}</style>
+#log{white-space:pre-wrap;padding:8px;position:fixed;left:420px;top:0;right:0;bottom:0;overflow:auto;z-index:5}
+#frame{position:fixed;left:0;top:0;width:390px;height:844px;border:0;z-index:1}</style>
 </head><body>
 <pre id="log">measuring…</pre>
-<iframe id="frame" style="display:none"></iframe>
+<iframe id="frame"></iframe>
 <script>
 (function () {
   var f = document.getElementById('frame'), log = document.getElementById('log');
