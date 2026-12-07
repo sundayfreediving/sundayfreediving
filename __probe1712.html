@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=420"><title>intro probe v1.7.12</title>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=420"><title>intro probe v1.7.12b</title>
 <style>html,body{margin:0;background:#fff;font:12px/1.4 monospace}iframe{width:390px;height:844px;border:0;display:block}#out{padding:8px;white-space:pre-wrap}</style>
 </head><body>
 <iframe id="f" src="about:blank"></iframe>
@@ -8,63 +8,68 @@
 (function(){
   var f = document.getElementById('f');
   var out = document.getElementById('out');
-  var frames = [], samples = [];
-  var t0 = performance.now(), last = null, started = false;
+  var recs = [];   // {t, dt, splash, styled, op, tr}
+  var t0 = performance.now(), last = null;
 
   function tick(ts){
-    if (!started) { requestAnimationFrame(tick); t0 = performance.now(); return; }
-    if (last !== null) frames.push(+(ts - last).toFixed(1)); else frames.push(0);
+    var dt = (last === null) ? 0 : +(ts - last).toFixed(1);
     last = ts;
+    var r = { t: +(performance.now() - t0).toFixed(0), dt: dt, splash: false, styled: false };
     try {
       var d = f.contentDocument, w = f.contentWindow;
       if (d) {
         var plate = d.getElementById('introSplashLogo');
-        var splash = d.getElementById('introSplash');
-        var brand = d.querySelector('.topbar .brand-mark');
-        var cs = plate ? w.getComputedStyle(plate) : null;
-        samples.push({
-          t: +(performance.now() - t0).toFixed(0),
-          splash: !!splash,
-          op: cs ? cs.opacity : null,
-          tr: cs ? cs.transform : null,
-          left: cs ? cs.left : null,
-          width: cs ? cs.width : null,
-          radius: cs ? cs.borderRadius : null,
-          bop: brand ? w.getComputedStyle(brand).opacity : null
-        });
+        r.splash = !!d.getElementById('introSplash');
+        if (plate) {
+          var cs = w.getComputedStyle(plate);
+          r.styled = (cs.left !== 'auto' && cs.left !== '');
+          r.op = cs.opacity;
+          r.tr = cs.transform;
+        }
       }
     } catch(e) {}
-    if (performance.now() - t0 < 2600) requestAnimationFrame(tick);
+    recs.push(r);
+    if (performance.now() - t0 < 3000) requestAnimationFrame(tick);
     else done();
   }
 
   function done(){
-    var over = frames.filter(function(v){ return v > 40; });
     var d = f.contentDocument, w = f.contentWindow;
-    var errs = (w && w.__errs) ? w.__errs.slice(0) : ['(no collector)'];
     var brand = d.querySelector('.topbar .brand-mark');
     var br = brand ? brand.getBoundingClientRect() : null;
-    var firstOff = samples.filter(function(s){ return !s.splash; })[0];
-    var lastOn = samples.filter(function(s){ return s.splash; }).pop();
+
+    // 인트로(로고 판이 자리 잡은 뒤 오버레이가 걷힐 때까지) 구간만 따로 집계
+    var inIntro = recs.filter(function(r){ return r.styled && r.splash; });
+    var firstStyled = inIntro[0], lastStyled = inIntro[inIntro.length-1];
+    function dts(arr){ return arr.map(function(r){ return r.dt; }).filter(function(v){ return v > 0; }); }
+    var allDt = dts(recs), introDt = dts(inIntro);
+    function drops(arr){ return arr.filter(function(v){ return v > 41; }); }        // 40ms vsync 기준 2프레임 이상
+    function borderline(arr){ return arr.filter(function(v){ return v > 20 && v <= 41; }); }
+    var preloadDt = dts(recs.filter(function(r){ return r.t < (firstStyled ? firstStyled.t : 0); }));
+
     var res = {
-      frameCount: frames.length,
-      over40: over.length,
-      over40values: over,
-      maxFrame: Math.max.apply(null, frames),
-      settleSample: firstOff || null,
-      lastOnSample: lastOn || null,
+      totalFrames: recs.length,
+      navMs: (function(){ try { var n = w.performance.getEntriesByType('navigation')[0]; return n ? +(n.duration).toFixed(0) : null; } catch(e){ return null; } })(),
+      introWindow: { start: firstStyled ? firstStyled.t : null, end: lastStyled ? lastStyled.t : null, frames: inIntro.length },
+      introFrameDrops: drops(introDt),
+      introFrameBorderline: borderline(introDt),
+      introMaxFrame: introDt.length ? Math.max.apply(null, introDt) : null,
+      preloadFrameDrops: drops(preloadDt),
+      allMaxFrame: Math.max.apply(null, allDt),
       brandOpacity: brand ? w.getComputedStyle(brand).opacity : null,
       brandRect: br ? {x:+(br.x).toFixed(1), y:+(br.y).toFixed(1), w:+(br.width).toFixed(1), h:+(br.height).toFixed(1)} : null,
-      errors: errs,
-      samples: samples.filter(function(s){ return s.t < 1500; })
+      finalSplashGone: !d.getElementById('introSplash'),
+      finalIntroClass: d.documentElement.classList.contains('intro-on'),
+      errors: (w.__errs || []).slice(0),
+      lastPlateSample: lastStyled || null,
+      samples: recs.filter(function(r){ return r.styled || (firstStyled && r.t >= firstStyled.t - 120); }).map(function(r){ return [r.t, r.dt, r.op, (r.tr||'').replace(/matrix\(([^)]*)\)/, 'm($1)')]; })
     };
     window.__RESULT = res;
-    document.title = 'probe over40=' + res.over40 + ' max=' + res.maxFrame + ' frames=' + res.frameCount;
+    document.title = 'probe drops=' + res.introFrameDrops.length + ' max=' + res.introMaxFrame;
     out.textContent = JSON.stringify(res, null, 1);
   }
 
   f.src = '__app1712/index.html?probe=' + Date.now();
-  started = true;
   requestAnimationFrame(tick);
 })();
 </script>
