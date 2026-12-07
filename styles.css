@@ -140,17 +140,25 @@ svg {
   }
 }
 
-/* ---------- 상단 바 ---------- */
+/* ---------- 상단 바 ----------
+   v1.7.8 — 아이폰 다이나믹 아일랜드/상태바 영역 정리
+   · 상태바 스타일 메타를 없앴으므로(iOS 26+ Liquid Glass 블러 방지) 페이지는 상태바 아래에서 시작한다.
+     그래도 안전영역(safe-area-inset-top)만큼 패딩을 두어 예전 설치본·사파리 탭에서도 겹치지 않는다.
+   · 폭 100%·불투명 단색·backdrop-filter 없음 — iOS 가 상태바 자리를 이 색으로 채워 블러가 남지 않는다. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: calc(var(--safe-top) + 8px) 16px 9px;
   background: #0e1116;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border-bottom: 1px solid transparent;
   color: #fff;
   user-select: none;
@@ -2332,7 +2340,10 @@ svg {
 
 .comment-form button svg { width: 17px; height: 17px; }
 
-/* ---------- 탭바 ---------- */
+/* ---------- 탭바 ----------
+   v1.7.8 — 흐림(backdrop-filter)을 걷어내고 단색으로.
+   화면 아래에서 스크롤되는 내용 위에 24px 블러를 계속 다시 그리던 비용이 사라지고,
+   위 상단 바와도 결이 맞는다. */
 .tabbar {
   position: fixed;
   left: 0;
@@ -2345,17 +2356,15 @@ svg {
   align-items: stretch;
   gap: 2px;
   padding: 5px 8px calc(var(--safe-bottom) + 4px);
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border-top: 1px solid var(--line);
   user-select: none;
   -webkit-user-select: none;
 }
 
-@supports not (background: color-mix(in srgb, red 50%, blue)) {
-  .tabbar { background: var(--surface); }
-}
+
 
 .tab {
   flex: 1;
@@ -2647,14 +2656,14 @@ svg {
   text-align: center;
 }
 
-/* ---------- 시트 ---------- */
+/* ---------- 시트 ----------
+   v1.7.8 — 뒤 화면에 걸던 2px 블러 제거(모바일에서 시트 여닫을 때 가장 비싼 작업이었다).
+   어둡게 덮는 정도만 남긴다. */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 150;
-  background: rgba(3, 18, 27, 0.5);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  background: rgba(3, 18, 27, 0.52);
   opacity: 0;
   transition: opacity 0.3s var(--ease);
 }
@@ -5959,4 +5968,47 @@ svg {
   .dp-doctor-title { font-weight: 700; }
   .dp-doctor-foot { margin-top: 8px; font-size: 9pt; }
   .dp-foot { margin-top: 14px; font-size: 8pt; color: #444; text-align: center; }
+}
+
+/* =========================================================
+   v1.7.8 — 수업 신청 확인 시트 간격 통일 · 좁은 화면 정리
+   ========================================================= */
+
+/* 확인 시트 안의 모든 블록(총 예상 금액 · 환불 안내 · 교육 확정 안내 · 동의 · 버튼)을
+   10px 한 가지 간격으로. 이전에는 총액↔환불 안내 0px, 환불↔확정 12px 로 서로 달랐다. */
+.edu-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.edu-sheet > * { margin-top: 0; margin-bottom: 0; }
+.edu-sheet > .acc-err { margin-top: 0; }
+.edu-sheet > .edu-sheet-actions { margin-top: 0; }
+
+/* 세 박스는 안쪽 여백·모서리도 같게 (여백은 위의 gap 하나로만 준다) */
+.edu-total-box,
+.edu-warn-box,
+.edu-deposit-box {
+  padding: 11px 12px;
+  border-radius: 13px;
+}
+
+/* 빈 상태 안내 — 점선 박스를 걷어내고 한 줄로 */
+.edu-empty {
+  padding: 12px 10px;
+  font-size: 12.5px;
+  background: transparent;
+  border: 0;
+}
+
+/* 장비대여 칩 — 좁은 화면에서는 한 줄에 하나씩.
+   두 칸으로 두면 '롱핀(사전)'·'마스크/스노클/오리발' 같은 이름이 단어 중간에서 잘렸다. */
+.edu-rental-name { word-break: keep-all; }
+@media (max-width: 430px) {
+  .edu-rental-grid { grid-template-columns: 1fr; }
+  .edu-rental-chip { padding: 7px 10px; }
+  /* 내 과정 카드의 교재·매뉴얼 버튼 — 과정명은 바로 위 배지에 있으니 좁은 화면에서는 뺀다 */
+  .edu-book-lv { display: none; }
+  .edu-book-txt { flex: 1 1 auto; font-size: 12px; }
+  .edu-book-ver { flex: none; font-size: 9.5px; }
 }

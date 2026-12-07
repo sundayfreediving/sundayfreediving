@@ -4152,7 +4152,7 @@
     var options = (edu.students || []).map(function (st) {
       return '<option value="' + esc(st.id) + '"'
         + (s && String(st.id) === String(s.id) ? ' selected' : '') + '>'
-        + esc(st.student_name || st.email || "교육생") + '</option>';
+        + esc(eduStudentLabel(st, true) || st.email || "교육생") + '</option>';
     }).join("");
     bar.innerHTML = '<span class="edu-preview-tag"><svg><use href="#i-users"/></svg>교육생 화면 미리보기</span>'
       + (options
@@ -4255,6 +4255,68 @@
     return (edu.students || []).filter(function (s) { return s.id === edu.studentId; })[0] || null;
   }
 
+  // ---------- 동명이인 구분 (v1.7.8) ----------
+  // 같은 이름이 여럿이면 등록 순(created_at → id)으로 두 번째부터 '이름 (2)', '이름 (3)' …
+  // 화면 표시용일 뿐 DB 의 name 값은 건드리지 않는다.
+  // 교육생은 자기 이름에 번호가 붙으면 이상하므로 강사 화면에서만 쓰고, 교육생 화면은 늘 본명 그대로.
+  function eduNameKey(value) {
+    return String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  }
+
+  function eduStudentsInRegisterOrder() {
+    return (edu.students || []).slice().sort(function (a, b) {
+      var ca = String(a.created_at || "");
+      var cb = String(b.created_at || "");
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      var ia = String(a.id || "");
+      var ib = String(b.id || "");
+      return ia < ib ? -1 : (ia > ib ? 1 : 0);
+    });
+  }
+
+  // { 교육생 id → '이름 (2)' } — 이름이 겹치지 않는 사람은 이름 그대로
+  // 이름 목록이 그대로면 다시 정렬하지 않도록 한 번 만들어 둔다.
+  function eduStudentLabels() {
+    var list = edu.students || [];
+    var sig = list.map(function (s) { return s.id + ":" + eduNameKey(s.student_name); }).join(",");
+    if (edu.nameLabelSig === sig) return edu.nameLabelMap;
+    var seen = {};
+    var map = {};
+    eduStudentsInRegisterOrder().forEach(function (s) {
+      var key = eduNameKey(s.student_name) || eduNameKey(s.email);
+      if (!key) return;
+      seen[key] = (seen[key] || 0) + 1;
+      map[String(s.id)] = seen[key] > 1 ? key + " (" + seen[key] + ")" : key;
+    });
+    edu.nameLabelSig = sig;
+    edu.nameLabelMap = map;
+    return map;
+  }
+
+  // 강사 화면용 이름. force 를 주면 미리보기 중이라도 번호를 붙인다(강사가 고르는 목록 등).
+  function eduStudentLabel(student, force) {
+    if (!student) return "";
+    var plain = eduNameKey(student.student_name) || String(student.email || "");
+    if (!force && !isAdminView()) return plain;
+    return eduStudentLabels()[String(student.id)] || plain;
+  }
+
+  // 서류는 교육생 id 가 아니라 user_id·이메일로 이어져 있어서, 같은 사람을 찾아 이름표를 붙인다
+  function eduDocLabel(doc) {
+    var plain = eduNameKey(doc && doc.student_name);
+    if (!plain) return "—";
+    if (!isAdminView()) return plain;
+    var list = edu.students || [];
+    for (var i = 0; i < list.length; i += 1) {
+      var s = list[i];
+      if (eduNameKey(s.student_name) !== plain) continue;
+      var sameUser = doc.user_id && s.user_id && String(doc.user_id) === String(s.user_id);
+      var sameMail = doc.email && s.email && String(doc.email).toLowerCase() === String(s.email).toLowerCase();
+      if (sameUser || sameMail) return eduStudentLabel(s) || plain;
+    }
+    return plain;
+  }
+
   // 교육생 칩 목록의 가로 스크롤 위치 — 다시 그려도 그 자리에 그대로 둔다 (v1.5.9)
   function eduChipWrap() {
     var body = $("#eduBody");
@@ -4313,7 +4375,7 @@
     var chips = (edu.students || []).map(function (s) {
       var on = s.id === edu.studentId;
       return '<button type="button" class="edu-student-chip' + (on ? ' is-active' : '') + '" data-edu-act="pick-student" data-id="' + esc(s.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
-        + '<span class="edu-chip-name">' + esc(s.student_name || s.email) + '</span>'
+        + '<span class="edu-chip-name">' + esc(eduStudentLabel(s) || s.email) + '</span>'
         + '<em>' + esc(s.level || "AIDA2") + ' · 수영장 ' + esc(eduPoolRemainText(s)) + '</em>'
         + '</button>';
     }).join("");
@@ -4390,7 +4452,7 @@
     return '<div class="edu-editor" data-student-id="' + esc(s.id) + '">'
       + '<div class="edu-editor-head">'
       + '<div class="edu-editor-who">'
-      + '<strong>' + esc(s.student_name || "이름 없음") + '</strong>'
+      + '<strong>' + esc(eduStudentLabel(s) || "이름 없음") + '</strong>'
       + '<span>' + esc(s.email) + '</span>'
       + '</div>'
       + '<div class="edu-editor-acts">'
@@ -4919,7 +4981,7 @@
       + '<span class="dc-mini">' + esc(timeAgo(d.updated_at || d.created_at)) + ' 저장</span></div>'
       + '<h3 class="dc-doc-title">' + esc(meta.full) + '</h3>'
       + '<ul class="dc-view-rows">'
-      + '<li><span>참여자</span><b>' + esc(d.student_name || "—") + '</b></li>'
+      + '<li><span>참여자</span><b>' + esc(eduDocLabel(d)) + '</b></li>'
       + (type === "medical" ? '<li><span>생년월일</span><b>' + esc(f.birth || "—") + '</b></li>' : '')
       + '<li><span>서명 날짜</span><b>' + esc(docFmtDate(d.signed_date)) + '</b></li>'
       + '<li><span>담당 강사 · 센터</span><b>' + esc(DOC_INSTRUCTOR) + ' · ' + esc(DOC_SHOP) + '</b></li>'
@@ -5437,7 +5499,7 @@
       var on = s.id === edu.studentId;
       return '<li class="edu-doc-stat' + (on ? ' is-active' : '') + '">'
         + '<button type="button" class="edu-doc-stat-main" data-edu-act="pick-student" data-id="' + esc(s.id) + '">'
-        + '<span class="edu-doc-stat-name">' + esc(s.student_name || s.email) + '</span>'
+        + '<span class="edu-doc-stat-name">' + esc(eduStudentLabel(s) || s.email) + '</span>'
         + '<span class="edu-mini">' + esc(s.level || "AIDA2") + '</span>'
         + '</button>'
         + '<span class="edu-doc-stat-chips">'
@@ -5586,7 +5648,7 @@
         + ' data-edu-act="open-manual" data-level="' + esc(lv) + '" data-kind="' + kind + '"'
         + ' title="' + esc(lv + " " + label + " " + info.ver + (info.same ? " · 교육자료와 같은 책" : "")) + '">'
         + '<svg class="edu-book-ico" aria-hidden="true"><use href="#' + eduBookIcon(kind) + '"/></svg>'
-        + '<span class="edu-book-txt">' + esc(lv) + ' ' + esc(label) + '</span>'
+        + '<span class="edu-book-txt"><span class="edu-book-lv">' + esc(lv) + ' </span>' + esc(label) + '</span>'
         + '<span class="edu-book-ver">' + esc(eduShortVer(info.ver)) + '</span>'
         + '</button>';
     }
