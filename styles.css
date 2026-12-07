@@ -5038,8 +5038,9 @@ svg {
   padding: 10px 0 4px;
 }
 .edu-editor-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.edu-editor-who strong { font-size: 15px; font-weight: 750; letter-spacing: -0.02em; }
-.edu-editor-who span { font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; }
+.edu-editor-who strong { font-size: 15px; font-weight: 750; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 이름·과정 옆 교재·매뉴얼 버튼이 함께 있어도 이메일은 한 줄로 (v1.7.9) */
+.edu-editor-who span { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .edu-level-field { display: flex; align-items: center; gap: 5px; flex: none; }
 .edu-level-field span { font-size: 11px; color: var(--ink-3); font-weight: 650; }
 .edu-level-field select {
