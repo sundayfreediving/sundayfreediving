@@ -140,16 +140,14 @@ svg {
   }
 }
 
-/* ---------- 시작 인트로 (v1.7.16) ----------
-   iOS 시스템 시작 화면(splash-*.png)과 앱 인트로를 '한 장면처럼' 잇는다.
-   · 로고는 처음부터 opacity: 1 · transform: none — 등장 애니메이션도 트랜지션도 없다.
-     (v1.7.14 의 opacity 0→1 · scale(0.97→1) 이 시스템 화면 직후 '깜빡 + 커졌다 작아짐'의 원인이었다)
-   · 위치는 시스템 시작 화면과 같은 '물리 화면 정중앙'. iOS 홈 화면 앱은 상태바 아래에서
-     웹뷰가 시작해 innerHeight 가 screen.height 보다 작으므로, index.html 인라인
-     스크립트가 그 차이를 --intro-offset-bottom 으로 넘긴다. padding-bottom 이
-     중앙을 gap/2 만큼 위로 올려 정확히 screen.height / 2 에 맞춘다.
-   · 흐름: 시스템 시작 화면(로고 정지) → 웹 인트로(같은 위치·크기·불투명도로 0.28초 정지)
-           → 오버레이만 opacity 1→0 (0.28초 ease-out) → 홈 화면.
+/* ---------- 시작 인트로 (v1.7.17) ----------
+   v1.7.17 — iOS 시스템 시작 화면(splash-*.png)을 로고 없는 #0e1116 순수 단색으로 바꿨다.
+   그래서 앱을 켜면 ① 시스템 시작 화면(그냥 다크 화면) → ② 웹 인트로에서 필기체 로고가
+   한 번 부드럽게 등장 → ③ 오버레이 페이드아웃 → 홈 화면 순서가 된다. 로고가 두 화면에
+   걸쳐 두 번 그려지지 않으므로 위치가 위아래로 흔들리던 원인이 사라진다.
+   · 로고는 화면 정중앙에서 opacity 0 → 1 (0.24초 ease-out) 로만 나타난다.
+     transform·scale·이동이 없어 자리 흔들림 0.
+   · 움직이는 건 불투명도 하나뿐이라 iOS 컴포지터에서 돌고, 애니메이션 중 레이아웃 측정이 없다.
    · 오버레이는 처음부터 pointer-events:none — 터치를 가로막지 않는다.
    · app.js 가 어떤 이유로 못 돌아도 2.6초 뒤 스스로 걷힌다(아래 키프레임, opacity만). */
 .intro-splash { display: none; }
@@ -162,7 +160,6 @@ html.intro-on .intro-splash {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-bottom: var(--intro-offset-bottom, 0px);
   overflow: hidden;
   background: #0e1116;
   opacity: 1;
@@ -176,23 +173,27 @@ html.intro-on .intro-splash {
   to { opacity: 0; visibility: hidden; }
 }
 
-/* 필기체 로고 — 화면 폭의 68%(최대 270px), splash-*.png 와 같은 '보이는 잉크' 기준.
-   splash-*.png 는 로고의 보이는 부분(잉크) 폭을 min(68vw, 270px) 로 그렸다.
+/* 필기체 로고 — 화면 폭의 68%(최대 270px).
    wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
-   min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해
-   잉크 폭을 시스템 시작 화면과 정확히 같게 맞춘다.
-   처음부터 완전히 불투명하고 제자리에 있다 — 나타나는 움직임이 없어야
-   시스템 시작 화면에서 넘어올 때 흔들리거나 깜빡이지 않는다. */
+   min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을
+   기준(270px)에 맞춘다.
+   등장은 opacity 만: 0 → 1 (0.24초 ease-out). 이동·scale 이 없어 위치가 흔들릴 수 없다. */
 .intro-splash-mark {
   display: block;
   width: calc(min(68vw, 270px) * 720 / 706);
   height: auto;
-  opacity: 1;
+  opacity: 0;
   transform: none;
   backface-visibility: hidden;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
+  animation: introMarkIn 0.24s ease-out forwards;
+}
+
+@keyframes introMarkIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* 오버레이 전체 페이드아웃 — 배경과 로고가 한 겹으로 통째로 사라진다. */
