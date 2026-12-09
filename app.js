@@ -10092,31 +10092,19 @@
         console.warn("[SFD] 서비스 워커 등록 실패:", err);
       });
     });
-    // 새 서비스 워커가 제어를 잠으면 새 화면으로 한 번만 새로고침합니다.
-    var swReloaded = false;
-    var launchedAt = Date.now();
-    navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (swReloaded) return;
-      swReloaded = true;
-      // v1.7.18 — 인트로가 도는 중이거나 앱을 켠 지 5초 안이면 스스로 새로고침하지 않는다.
-      //  · 방금 연 화면은 이미 새 문서다: 페이지 이동(index.html)은 sw.js 가 네트워크 우선(no-store)으로
-      //    받아 왔고, 에셋은 모두 ?v= 새 주소라 예전 캐시에 없어 네트워크에서 받았다.
-      //  · 인트로(또는 페인트 직후)에 새로고침이 끼면 다크 화면 위로 스타일 없는 페이지가 한 번 더
-      //    스쳐 지나가는 깜빡임이 생긴다. 느린 회선에서 새 SW 설치가 늦게 끝나는 경우가 여기에 걸린다.
-      //  새 SW 는 다음 실행(또는 앱을 5초 넘게 쓰는 중 업데이트가 끝난 경우)부터 그대로 쓴다.
-      if (document.documentElement.classList.contains("intro-on")) return;
-      if (Date.now() - launchedAt < 5000) return;
-      setTimeout(function () { window.location.reload(); }, 60);
-    });
+    // v1.7.22 — '새 서비스워커가 잡으면 즉시 새로고침'을 없앴다.
+    //  앱을 쓰는 중에 화면이 한 번 다시 로드되며 깜빡이는 원인이었고, 사실 필요도 없다:
+    //  페이지 이동(index.html)은 sw.js 가 네트워크 우선(no-store)으로 받아 오고, 에셋은 모두 ?v= 새 주소라
+    //  **다음 실행**에서 새 버전이 그대로 적용된다. 이 화면을 다시 그릴 이유가 없다.
   }
 
-  // ── 시작 인트로 (v1.7.20) ──
-  //  v1.7.20 — 위치 보정·이중 CSS 사본·여러 겹의 가드 타이머를 모두 걷어냈다.
+  // ── 시작 인트로 (v1.7.22) ──
   //  인트로 규칙은 index.html <head> 인라인 <style> 한 곳에만 있고, app.js 는 세 가지만 한다:
-  //   ① 오버레이 뒤에서 홈 화면을 먼저 그린다(onDone) ② 잠깐 머둔다 ③ 오버레이를 페이드아웃시켜 지운다.
-  //  로고는 시스템 시작 화면(splash-dark-v2-*.png = #0e1116 단색) 위에서 제자리에 한 번
-  //  나타날 뿐 이동·scale 이 없다 → 위아래로 튈 자리가 없다.
-  var INTRO_HOLD_MS = 420;   // 로고가 뜬 뒤 머무는 시간(그다음 0.28초 페이드아웃)
+  //   ① 로고가 뜬 뒤(못 뜨면 1.2초 뒤) 홈 화면을 오버레이 뒤에서 먼저 그린다 ② 홈이 실제로 그려진
+  //   다음 프레임에 ③ 오버레이를 페이드아웃시켜 지운다. 로고는 이동·scale 없이 opacity 만 쓴다.
+  var INTRO_HOLD_MS = 1250;    // 로고가 뜬 뒤 머무는 시간(그다음 0.34초 페이드아웃)
+  var INTRO_FADE_MS = 340;     // css 의 #introSplash 페이드아웃 길이와 같다
+  var INTRO_WAIT_GO_MS = 1200; // 로고 이미지가 끝내 안 뜰 때 이만큼 뒤에는 인트로를 시작한다
 
   function playIntroSplash(onDone) {
     var html = document.documentElement;
@@ -10127,22 +10115,30 @@
 
     function fadeOut() {
       done();                                  // 홈은 오버레이 뒤에서 미리 그린다(빈 화면 없음)
-      html.classList.add("intro-go");          // 로고가 아직 안 떴으면 지금이라도 보이게 한다
-      html.classList.add("intro-out");
-      window.setTimeout(function () {           // 0.28초 페이드아웃 + 여유
-        html.classList.remove("intro-on", "intro-go", "intro-out");
-        var s = document.getElementById("introSplash");
-        if (s && s.parentNode) s.parentNode.removeChild(s);
-      }, 320);
+      // 홈이 한 번 그려진 뒤에 걷는다 — 미완성 화면이 오버레이 너머로 비치지 않게.
+      // (로고를 여기서 켜지 않는다: 페이드아웃과 겹쳐 한 프레임 번쩍이는 원인이었다)
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          html.classList.add("intro-out");
+          window.setTimeout(function () {       // 0.34초 페이드아웃 + 여유
+            html.classList.remove("intro-on", "intro-go", "intro-out");
+            // <html style="background:#0e1116"> 는 첫 프레임용이다 — 걷어야 홈 테마 색으로 돌아간다
+            // (남겨 두면 iOS 오버스크롤 영역이 계속 검게 보인다)
+            html.style.removeProperty("background");
+            var s = document.getElementById("introSplash");
+            if (s && s.parentNode) s.parentNode.removeChild(s);
+          }, INTRO_FADE_MS + 80);
+        });
+      });
     }
 
     // 로고가 실제로 나타난 시각(__sfdIntroGoAt)부터 INTRO_HOLD_MS 를 센다.
-    //  (뷰포트가 확정될 때까지 기다렸다 뜨는 경우가 있어 시작 시각으로 세면 로고가 스쳐 지나간다)
+    //  (뷰포트 확정·이미지 디코딩을 기다렸다 뜨는 경우가 있어 시작 시각으로 세면 로고가 스쳐 지나간다)
     var started = window.__sfdIntroAt || Date.now();
     (function waitGo() {
       var goAt = window.__sfdIntroGoAt;
       if (goAt) { window.setTimeout(fadeOut, Math.max(0, INTRO_HOLD_MS - (Date.now() - goAt))); return; }
-      if (Date.now() - started > 700) { fadeOut(); return; }
+      if (Date.now() - started > INTRO_WAIT_GO_MS) { fadeOut(); return; }
       window.setTimeout(waitGo, 30);
     })();
   }

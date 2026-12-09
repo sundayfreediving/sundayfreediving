@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" style="background:#0e1116">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.21" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.22" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.21">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.22">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <!-- iOS 시작 화면 (v1.7.20) — 파일 이름을 `splash-dark-v2-*.png` 로 **완전히 바꿨다**.
@@ -25,15 +25,19 @@
        예전 이름의 캐시가 다시 쓰일 길이 없다.
      · media 쿼리에는 `screen and` 와 `(orientation: portrait)` 를 명시한다. iOS 는 이 링크들을
        '홈 화면에 추가' 하는 순간 읽어 가므로, 조건이 하나라도 어긋나면 매칭에 실패해
-       기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다. -->
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1206x2622.png?v=1.7.21" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1320x2868.png?v=1.7.21" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1170x2532.png?v=1.7.21" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1179x2556.png?v=1.7.21" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1284x2778.png?v=1.7.21" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1290x2796.png?v=1.7.21" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-828x1792.png?v=1.7.21" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-750x1334.png?v=1.7.21" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+       기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다.
+     · **v1.7.22**: 예전 이름(`splash-<W>x<H>.png`)으로 파일을 **다시 올려 두었다**(같은 #0e1116 그림).
+       v1.7.20 이전에 홈 화면에 추가한 아이콘은 그 옛 주소를 그대로 들고 있는데, 그 주소가 404 면
+       iOS 가 기본 시작 배경(흰색)을 띄운다 — 그 흰 번쩍임이 '앱이 깜빡인다'의 원인이었다.
+       이미 추가된 아이콘의 옛 주소도 이제 같은 다크 그림을 받는다. -->
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1206x2622.png?v=1.7.22" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1320x2868.png?v=1.7.22" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1170x2532.png?v=1.7.22" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1179x2556.png?v=1.7.22" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1284x2778.png?v=1.7.22" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1290x2796.png?v=1.7.22" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-828x1792.png?v=1.7.22" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-750x1334.png?v=1.7.22" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- 상태바 스타일 (v1.7.19) — content="black"
@@ -46,20 +50,27 @@
      · black-translucent 는 다시 쓰지 않는다 — 블러가 돌아온다. -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로 (v1.7.20 → v1.7.21) — 인트로 CSS·스크립트는 **이 파일 한 곳에만** 있다.
-     (v1.7.19 까지는 같은 규칙이 styles.css 에도 있어서, 두 사본이 어긋나면 로고가 한 번 튀었다.
-     v1.7.21: 인트로 중 html·body 배경을 둘 다 #0e1116 로 잠그고, 오버레이를 화면보다 24px 넓게 깔아
-     '검정-회색-검정' 반짝임(라이트 테마 body 배경 #f4f5f7 이 1프레임 비치던 것)을 없앴다.)
+<!-- 시작 인트로 (v1.7.22) — 인트로 CSS·스크립트는 **이 파일 한 곳에만** 있다.
 
-     흐름: 시스템 시작 화면(splash-dark-v2-*.png = #0e1116 단색)
-       → 웹 인트로 오버레이(#0e1116) 위에 필기체 로고가 **제자리에 한 번** 나타나고
-       → 잠깐 머문 뒤 오버레이 전체가 0.28초 페이드아웃 → 홈 화면.
-     로고는 이동·확대·키프레임 없이 opacity 만 쓴다. 위치는 `top:50% · translate(-50%,-50%)` 로
-     고정하고, **뷰포트 높이가 확정된 뒤에만** 켠다 (아래 watch) — iOS 가 상태바를 잡으며
-     뷰포트를 한 번 줄일 때 로고가 35px 위로 튀던 문제(2026-12-08 녹화 f_067→f_070 실측)를 없앤다.
-     모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우(서비스워커 갱신 새로고침)에는 건너뛴다. -->
+     흐름: iOS 시작 화면(splash-dark-v2-*.png = #0e1116 단색)
+       → 웹 인트로 오버레이(#0e1116) 위에 필기체 로고가 한 번 나타나고(0.18초 페이드인)
+       → 1.25초 머문 뒤 오버레이 전체가 0.34초 페이드아웃 → 홈 화면.
+
+     v1.7.22 에서 걷어낸 것 (깜빡임의 원인):
+       · `body > :not(#introSplash) { opacity: 0 }` 규칙 삭제 — 오버레이가 이미 화면을 불투명하게
+         덮고 있어 필요 없고, 인트로가 끝날 때 수백 개 요소의 opacity 를 한꺼번에 0→1 로 바꾸며
+         화면 전체를 다시 그리는 동안 화면이 덜 그려져 깜빡이는 원인이었다.
+       · 로고를 켜는 조건에 **이미지 디코딩 완료**를 넣었다 — PNG 가 아직 안 풀린 채 hold 가 시작되면
+         로고가 페이드아웃과 겹쳐 한 번만 번쩍이고 사라졌다.
+       · 안전 타임아웃 2500ms → 4000ms — app.js(400KB)가 늦게 도착하면 인트로 도중에 강제로 걷혀
+         검정 화면에서 홈으로 '탁' 끊기는 깜빡임이 났다.
+       · app.js 의 '새 서비스워커 = 즉시 새로고침' 삭제 — 앱을 쓰는 중에 화면이 다시 로드되며 깜빡였다.
+         새 버전은 다음 실행에서 그대로 받는다(페이지 이동은 네트워크 우선).
+
+     모션 감소 설정이거나 방금(4초 안) 인트로를 본 뒤 새로고침된 경우에는 건너뛴다. -->
 <script>
 (function () {
+  // body 가 그려지기 전, 가장 이른 지점에 인트로 클래스를 붙인다.
   var d = document.documentElement;
   try {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -69,77 +80,44 @@
     d.classList.add("intro-on");
     window.__sfdIntroAt = Date.now();
 
-    // 로고는 '뷰포트가 확정된 뒤'에만 켠다.
-    //  iOS 홈 화면 앱은 실행 직후 화면 전체 높이로 시작했다가 상태바 자리를 잡으며 뷰포트를 한 번 줄인다.
-    //  그 전에 로고를 그리면 `top:50%` 로 둔 로고가 화면 위에서 35px 튄다(2026-12-08 녹화 f_067→f_070 실측).
-    //  → 높이(또는 확대율)가 한 번 바뀐 뒤 한 프레임 지나서 켠다. 바뀐 적이 없으면 짧게 기다렸다 켠다.
-    var vv = window.visualViewport;
-    var h0 = vv ? vv.height : window.innerHeight;
-    var s0 = vv ? vv.scale : 1;
-    var last = h0, steady = 0, changed = false, started = Date.now();
-    var cap = (Math.abs(window.innerHeight - window.screen.height) < 2) ? 450 : 120;
-    (function watch() {
-      var h = Math.round((vv ? vv.height : window.innerHeight) * 2) / 2;
-      var sc = vv ? Math.round(vv.scale * 100) / 100 : 1;
-      if (h !== h0 || sc !== s0) changed = true;
-      steady = (h === last) ? steady + 1 : 0;
-      last = h;
-      if ((changed && steady >= 1) || Date.now() - started > cap) { d.classList.add("intro-go"); window.__sfdIntroGoAt = Date.now(); return; }
-      requestAnimationFrame(watch);
-    })();
-
-    // app.js 가 어떤 이유로 못 돌아도 다크 화면에 갇히지 않게 2.5초 뒤 스스로 걷는다.
+    // app.js 가 어떤 이유로 못 돌아도 다크 화면에 갇히지 않게 4초 뒤 스스로 걷는다.
     setTimeout(function () {
       if (!d.classList.contains("intro-on")) return;
       d.classList.remove("intro-on", "intro-go", "intro-out");
+      d.style.removeProperty("background");
       var s = document.getElementById("introSplash");
       if (s && s.parentNode) s.parentNode.removeChild(s);
-    }, 2500);
+    }, 4000);
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.18 → v1.7.20) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
+<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.22) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
      스타일 없는 본문(흰 배경·좌상단 큰 로고·글자)이 비치던 FOUC 를 없앤다.
-     head 에서 styles.css 보다 먼저 해석되므로 첫 프레임부터
-       · 배경은 #0e1116 단색, 넘침은 잠김,
-       · 본문(#introSplash 제외 전부)은 opacity 0,
-       · 로고는 화면 정중앙에서 opacity 0 으로 대기
-     → 어떤 움직임도 없이 '다크 화면 → 로고 1회 → 페이드아웃 → 홈'만 남는다.
-     · 본문을 가리는 규칙은 html.intro-on:not(.intro-out) 에만 걸린다 → app.js 가 intro-out 을
-       붙이는 순간 조건이 풀려, 오버레이가 걷히며 홈 화면이 그대로 드러난다(빈 화면 없음).
-     · 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에는 #introSplash 를 숨기고 #0e1116 배경만
-       먼저 칠해, 흰 화면이 번쩍이지 않게 한다. -->
+     <html style="background:#0e1116"> 로 태그가 만들어지는 순간부터 다크이고, 이 블록이 그 위에
+     본문 배경·오버레이·로고 규칙을 head 에서 가장 먼저 해석시킨다.
+     → 어떤 움직임도 없이 '다크 화면 → 로고 1회 → 페이드아웃 → 홈'만 남는다. -->
 <style>
-  /* 첫 0ms 배경 (v1.7.19) — 클래스 조건 없이 다크로 못 박는다.
-     iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라, 상태바 스타일(default)과
-     함께 0.15초짜리 '흰 화면 + 검은 시계'가 보였다(2026-12-08 실기기 녹화 f_046~f_051).
-     시작 화면(splash-dark-v2-*.png)·인트로 오버레이와 같은 #0e1116 을 html·body 기본값으로 깔아
-     첫 프레임부터 흰색이 비칠 틈을 없앤다. 인트로를 건너뛰는 경우(모션 감소·4초 안 재실행)에도
-     같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
+  /* 첫 0ms 배경 — 클래스 조건 없이 다크로 못 박는다.
+     iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라 생기던 흰 번쩍임을
+     시작 화면(splash-dark-v2-*.png)·인트로 오버레이와 같은 #0e1116 으로 이어 붙인다.
+     인트로를 건너뛰는 경우에도 같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
   html, body { margin: 0; background: #0e1116; color: #f4f5f7; }
 
-  /* ---------- 시작 인트로 (v1.7.20 → v1.7.21) — 인트로 규칙은 여기 한 곳에만 있다 ----------
-     · 오버레이: 화면 전체를 #0e1116 로 덮는다(터치는 통과). v1.7.21 부터 화면보다 24px 넓게.
-     · 로고: position:fixed + top/left 50% + translate(-50%,-50%) — flex 중앙 정렬을 쓰지 않는다.
-       이동·확대·키프레임 없음, 투명도만 바꾼다.
-     · styles.css 에는 인트로 규칙이 없다(v1.7.20 에서 삭제) — 사본이 둘이라 어긋나던 문제를 없앴다. */
-  #introSplash { display: none; }
-
-  /* 인트로 동안의 배경 고정 (v1.7.21) — html 만 잠그면 부족하다.
-     styles.css 의 `html { background: var(--bg) }` · `body { background: var(--bg) }` 가 도착하는 순간
-     body 배경이 테마 색(라이트 모드 #f4f5f7 = 밝은 회색)으로 다시 칠해져, 오버레이 가장자리나
-     iOS 상태바 정착(뷰포트 리사이즈) 1프레임 틈으로 회색이 비쳤다 → 검정-회색-검정 '반짝임'.
-     그래서 html 과 body 를 **둘 다** !important 로 잠그고, 페이드아웃(intro-out)이 시작될 때만 푼다.
-     (intro-out 이후에는 홈 화면이 드러나므로 테마 색으로 돌아가야 한다) */
+  /* 인트로 동안의 배경·스크롤 고정 — 페이드아웃(intro-out)이 시작될 때만 풀린다.
+     styles.css 의 `html{background:var(--bg)}` · `body{background:var(--bg)}` 가 도착하는 순간
+     body 배경이 테마 색(라이트 모드 #f4f5f7)으로 다시 칠해져, 오버레이 가장자리나 상태바 정착
+     1프레임 틈으로 회색이 비치던 문제를 막는다. intro-out 이후에는 홈 테마 색으로 돌아간다. */
   html.intro-on:not(.intro-out),
   html.intro-on:not(.intro-out) body {
     overflow: hidden;
     background: #0e1116 !important;
   }
-  /* 오버레이는 화면보다 위아래·좌우로 24px 넓게 깐다 (v1.7.21) — iOS 가 상태바 자리를 잡으며
-     웹뷰 높이를 한 번 줄이는 순간, inset:0 이면 가장자리에 1프레임짜리 틈이 생겨 뒷배경이 비친다. */
-  html.intro-on #introSplash {
-    display: block;
+
+  /* 오버레이 — 화면 전체를 #0e1116 로 덮는다(터치는 통과).
+     iOS 가 상태바 자리를 잡으며 웹뷰 높이를 한 번 줄이는 순간 가장자리에 1프레임 틈이 생기지 않게
+     화면보다 위아래·좌우로 24px 넓게 깐다. */
+  #introSplash {
+    display: none;
     position: fixed;
     inset: -24px;
     z-index: 9999;
@@ -148,14 +126,13 @@
     pointer-events: none;
     -webkit-tap-highlight-color: transparent;
   }
-  /* 인트로 대기·등장·머무는 동안에만 본문을 가린다 — intro-out 이 붙으면 이 규칙이 풀린다 */
-  html.intro-on:not(.intro-out) body > :not(#introSplash) { opacity: 0; }
+  html.intro-on #introSplash { display: block; }
 
-  /* 필기체 로고 — 화면 폭의 68%(최대 270px).
+  /* 필기체 로고 — 화면 폭의 68%(최대 270px), 화면 정중앙에 고정.
      wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
-     min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을 맞춘다. */
-  html.intro-on #introSplashMark {
-    display: block;
+     min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을 맞춘다.
+     이동·확대·키프레임 없이 opacity 만 바꾼다. */
+  #introSplashMark {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -164,39 +141,95 @@
     margin: 0;
     transform: translate(-50%, -50%);
     opacity: 0;
-    transition: opacity 0.16s linear;
+    transition: opacity 0.18s linear;
     backface-visibility: hidden;
     user-select: none;
     -webkit-user-select: none;
     -webkit-user-drag: none;
   }
-  /* 뷰포트가 확정된 뒤 watch 가 붙이는 클래스 — 로고는 이때 한 번, 제자리에서 나타난다 */
+  /* 뷰포트가 확정되고 로고 이미지가 디코딩된 뒤 한 번만 켠다 (아래 body 스크립트) */
   html.intro-go #introSplashMark { opacity: 1; }
 
   /* 오버레이 전체 페이드아웃 — 배경과 로고가 한 겹으로 통째로 사라진다 */
   html.intro-out #introSplash {
     opacity: 0;
-    transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
   }
 </style>
-<link rel="stylesheet" href="./styles.css?v=1.7.21">
+<link rel="stylesheet" href="./styles.css?v=1.7.22">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.21"></script>
-<script defer src="./app.js?v=1.7.21"></script>
+<script defer src="./config.js?v=1.7.22"></script>
+<script defer src="./app.js?v=1.7.22"></script>
 </head>
 <body>
 
-<!-- 시작 인트로 (v1.7.20) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
-     필기체 로고(wordmark-white.png)가 제자리에서 한 번 나타나고(투명도만 0 → 1, 0.16초),
-     잠깐 머문 뒤 오버레이 전체가 0.28초로 페이드아웃하며 홈 화면이 드러난다.
+<!-- 시작 인트로 (v1.7.22) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
+     필기체 로고(wordmark-white.png)가 제자리에서 한 번 나타나고(투명도만 0 → 1, 0.18초),
+     1.25초 머문 뒤 오버레이 전체가 0.34초로 페이드아웃하며 홈 화면이 드러난다.
      · 시스템 시작 화면(splash-dark-v2-*.png)에는 로고가 없다 → 로고는 앱 실행 동안 이 한 번만 그려진다.
      · 로고 위치는 인라인 CSS 의 `position:fixed; top:50%; left:50%; translate(-50%,-50%)` 하나뿐이고,
-       뷰포트가 확정된 뒤에야 나타나므로 위아래로 움직일 구간이 없다.
+       뷰포트가 확정되고 이미지가 디코딩된 뒤에야 나타나므로 위아래로 움직이거나 늦게 튀어나올 구간이 없다.
      · html.intro-on 일 때만 보이고, app.js 가 페이드아웃을 끝내면 통째로 지운다. -->
 <div id="introSplash" aria-hidden="true">
-  <img id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.21" width="720" height="146" alt="" decoding="sync" draggable="false">
+  <img id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.22" width="720" height="146" alt="" decoding="sync" fetchpriority="high" draggable="false">
 </div>
+<script>
+/* 로고를 켜는 시점 (v1.7.22) — ①뷰포트 높이가 확정되고 ②로고 PNG 가 디코딩된 뒤에 딱 한 번.
+   · iOS 홈 화면 앱은 실행 직후 화면 전체 높이로 시작했다가 상태바 자리를 잡으며 뷰포트를 한 번 줄인다.
+     그 전에 로고를 그리면 `top:50%` 로 둔 로고가 화면 위에서 35px 튄다(2026-12-08 녹화 f_067→f_070 실측).
+   · 이미지가 풀리기 전에 hold 가 시작되면, 로고가 페이드아웃과 겹쳐 한 번 번쩍이고 사라졌다(v1.7.22 이전). */
+(function () {
+  var d = document.documentElement;
+  var img = document.getElementById("introSplashMark");
+  var box = document.getElementById("introSplash");
+  if (!d.classList.contains("intro-on")) {          // 인트로를 건너뛰는 경우 — 오버레이는 지운다
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+    d.style.removeProperty("background");            // 첫 프레임용 다크 인라인 배경도 걷는다
+    return;
+  }
+
+  var t0 = window.__sfdIntroAt || Date.now();
+  var vv = window.visualViewport;
+  var h0 = vv ? vv.height : window.innerHeight;
+  var s0 = vv ? vv.scale : 1;
+  var last = h0, steady = 0, changed = false;
+  // 바뀐 적이 없으면 짧게만 기다린다(상태바가 이미 자리를 잡은 경우).
+  var cap = (Math.abs(window.innerHeight - window.screen.height) < 2) ? 450 : 120;
+  var settled = false, ready = false, on = false;
+
+  function go() {
+    if (on || d.classList.contains("intro-out")) return;   // 이미 걷히기 시작했으면 켜지 않는다
+    on = true;
+    d.classList.add("intro-go");
+    window.__sfdIntroGoAt = Date.now();
+  }
+  function maybe() { if (settled && ready) go(); }
+
+  // ① 로고 이미지 디코딩 (실패해도 인트로는 진행한다)
+  if (img && img.decode) {
+    img.decode().then(function () { ready = true; maybe(); },
+                      function () { ready = true; maybe(); });
+  } else if (img) {
+    if (img.complete) { ready = true; }
+    else {
+      img.addEventListener("load", function () { ready = true; maybe(); });
+      img.addEventListener("error", function () { ready = true; maybe(); });
+    }
+  } else { ready = true; }
+
+  // ② 뷰포트 높이 정착
+  (function watch() {
+    var h = Math.round((vv ? vv.height : window.innerHeight) * 2) / 2;
+    var sc = vv ? Math.round(vv.scale * 100) / 100 : 1;
+    if (h !== h0 || sc !== s0) changed = true;
+    steady = (h === last) ? steady + 1 : 0;
+    last = h;
+    if ((changed && steady >= 1) || Date.now() - t0 > cap) { settled = true; maybe(); return; }
+    requestAnimationFrame(watch);
+  })();
+})();
+</script>
 
 <!-- 아이콘 심볼 -->
 <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -332,7 +365,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.21" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.22" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
