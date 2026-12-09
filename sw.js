@@ -1,10 +1,10 @@
-/* 선데이프리다이빙 PWA — Service Worker (v1.7.23)
+/* 선데이프리다이빙 PWA — Service Worker (v1.7.24)
    · 페이지 이동(index.html) 은 항상 네트워크 우선 — 새 버전이 바로 반영되도록
    · ?v= 가 붙은 버전 관리 에셋(.js · .css)은 캐시 우선 — 재실행·재방문이 즉시 뜨도록
    · 그 밖의 파일은 캐시 우선 + 뒤에서 조용히 갱신
    · 오프라인일 때만 캐시로 대체
 */
-const VERSION = "1.7.23";
+const VERSION = "1.7.24";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
 const APP_SHELL = [
@@ -16,16 +16,16 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   // v1.7.18 — index.html 이 실제로 요청하는 '버전 붙은' 주소도 미리 받아 둔다.
   //  (?v= 가 붙은 주소는 캐시 키가 달라서, 이게 없으면 첫 콜드 스타트만 네트워크를 기다린다)
-  "./styles.css?v=1.7.23",
-  "./app.js?v=1.7.23",
-  "./config.js?v=1.7.23",
-  "./manifest.webmanifest?v=1.7.23",
+  "./styles.css?v=1.7.24",
+  "./app.js?v=1.7.24",
+  "./config.js?v=1.7.24",
+  "./manifest.webmanifest?v=1.7.24",
   "./icons/brand-logo.png",
   "./icons/wordmark-white.png",
-  "./icons/wordmark-white.png?v=1.7.23",
+  "./icons/wordmark-white.png?v=1.7.24",
   // v1.7.23 — 흰 배경 인트로의 검정 레터링(인트로에서 실제로 쓰는 그림)
   "./icons/wordmark-black.png",
-  "./icons/wordmark-black.png?v=1.7.23",
+  "./icons/wordmark-black.png?v=1.7.24",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png",
