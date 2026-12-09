@@ -10098,7 +10098,7 @@
     //  **다음 실행**에서 새 버전이 그대로 적용된다. 이 화면을 다시 그릴 이유가 없다.
   }
 
-  // ── 시작 인트로 (v1.7.22) ──
+  // ── 시작 인트로 (v1.7.23) ──
   //  인트로 규칙은 index.html <head> 인라인 <style> 한 곳에만 있고, app.js 는 세 가지만 한다:
   //   ① 로고가 뜬 뒤(못 뜨면 1.2초 뒤) 홈 화면을 오버레이 뒤에서 먼저 그린다 ② 홈이 실제로 그려진
   //   다음 프레임에 ③ 오버레이를 페이드아웃시켜 지운다. 로고는 이동·scale 없이 opacity 만 쓴다.
@@ -10122,7 +10122,7 @@
           html.classList.add("intro-out");
           window.setTimeout(function () {       // 0.34초 페이드아웃 + 여유
             html.classList.remove("intro-on", "intro-go", "intro-out");
-            // <html style="background:#0e1116"> 는 첫 프레임용이다 — 걷어야 홈 테마 색으로 돌아간다
+            // <html style="background:#ffffff"> 는 첫 프레임용이다 — 걷어야 홈 테마 색으로 돌아간다
             // (남겨 두면 iOS 오버스크롤 영역이 계속 검게 보인다)
             html.style.removeProperty("background");
             var s = document.getElementById("introSplash");
