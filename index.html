@@ -1,22 +1,31 @@
 <!DOCTYPE html>
-<html lang="ko" style="background:#0e1116">
+<html lang="ko" style="background:#ffffff">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>선데이프리다이빙</title>
 <meta name="description" content="선데이프리다이빙 공식 앱 — Apnea Training, 수업일정, 교육 과정성취표, 버디 찾기">
-<meta name="theme-color" content="#0e1116">
+<meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no">
-<link rel="preload" as="image" href="./icons/wordmark-white.png?v=1.7.22" fetchpriority="high">
+<link rel="preload" as="image" href="./icons/wordmark-black.png?v=1.7.23" fetchpriority="high">
 <link rel="preconnect" href="https://zkasgmwpxvselxksdkez.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://zkasgmwpxvselxksdkez.supabase.co">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="manifest" href="./manifest.webmanifest?v=1.7.22">
+<link rel="manifest" href="./manifest.webmanifest?v=1.7.23">
 <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<!-- iOS 시작 화면 (v1.7.20) — 파일 이름을 `splash-dark-v2-*.png` 로 **완전히 바꿨다**.
+<!-- iOS 시작 화면 (v1.7.23 — 배경을 흰색 #ffffff 로 바꾸고 `splash-light-v1-*.png` 새 이름으로 걸었다)
+     · v1.7.23: 앱 실행이 '흰 화면 → 검은 화면 → 로고'로 바뀌던 것을 **처음부터 끝까지 흰 배경 + 검정 레터링**
+       하나로 맞췄다(사용자 결정 2026-12-10 — 흰색이 비치는 게 문제라면 흰색으로 통일하는 쪽).
+       iOS 시작 화면도 #ffffff 단색이고, 웹 인트로(#introSplash)도 같은 흰색이라
+       시작 화면 → 웹뷰 전환에서 색이 바뀌지 않는다.
+     · 아래 옛 이름들(`splash-dark-v2-*.png` · `splash-*.png`)도 같은 흰 그림으로 덮어 써 두었다 —
+       어떤 주소로 열려도 흰색으로 이어진다. (다만 iOS 는 '홈 화면에 추가' 순간에 주소를 저장해 두므로
+       이미 추가된 아이콘은 **한 번 지우고 다시 추가**해야 새 이름을 읽는다.)
+
+     (v1.7.20 기록) 파일 이름을 `splash-dark-v2-*.png` 로 **완전히 바꿨다**.
      · v1.7.17 에서 내용은 이미 `#0e1116` 단색으로 바뀌었는데도, iOS 홈 화면 앱의 첫 프레임에는
        예전 '흰 배경 + 표범 캐릭터' 이미지가 계속 떴다(2026-12-08 두 번째 녹화 f_057 확인).
        iOS WebClip/Safari 가 `splash-*.png` 라는 **같은 파일 이름**의 캐시를 버리지 않고 재사용했기 때문이다.
@@ -26,35 +35,42 @@
      · media 쿼리에는 `screen and` 와 `(orientation: portrait)` 를 명시한다. iOS 는 이 링크들을
        '홈 화면에 추가' 하는 순간 읽어 가므로, 조건이 하나라도 어긋나면 매칭에 실패해
        기본 시작 배경(밝은 회색/흰색)이 뜬다. 세로 방향을 못 박아 매칭을 안정시킨다.
-     · **v1.7.22**: 예전 이름(`splash-<W>x<H>.png`)으로 파일을 **다시 올려 두었다**(같은 #0e1116 그림).
+     · **v1.7.22**: 예전 이름(`splash-<W>x<H>.png`)으로 파일을 **다시 올려 두었다**(그때는 #0e1116 그림).
        v1.7.20 이전에 홈 화면에 추가한 아이콘은 그 옛 주소를 그대로 들고 있는데, 그 주소가 404 면
-       iOS 가 기본 시작 배경(흰색)을 띄운다 — 그 흰 번쩍임이 '앱이 깜빡인다'의 원인이었다.
-       이미 추가된 아이콘의 옛 주소도 이제 같은 다크 그림을 받는다. -->
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1206x2622.png?v=1.7.22" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1320x2868.png?v=1.7.22" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1170x2532.png?v=1.7.22" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1179x2556.png?v=1.7.22" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1284x2778.png?v=1.7.22" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-1290x2796.png?v=1.7.22" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-828x1792.png?v=1.7.22" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-<link rel="apple-touch-startup-image" href="./icons/splash-dark-v2-750x1334.png?v=1.7.22" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+       iOS 가 기본 시작 배경(흰색)을 띄운다 — 그 흰 번쩍임이 '앱이 깜빡인다'의 원인이었다. -->
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1206x2622.png?v=1.7.23" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1320x2868.png?v=1.7.23" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1170x2532.png?v=1.7.23" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1179x2556.png?v=1.7.23" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1284x2778.png?v=1.7.23" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-1290x2796.png?v=1.7.23" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-828x1792.png?v=1.7.23" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./icons/splash-light-v1-750x1334.png?v=1.7.23" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<!-- 상태바 스타일 (v1.7.19) — content="black"
-     · iOS 26+ 에서 Liquid Glass 블러를 만드는 것은 **black-translucent** 하나뿐이다. 그 값은 웹뷰를
-       상태바 '뒤'까지 그리게 해서 그 위에 블러가 덮인다.
-     · v1.7.8 은 블러를 막으려고 이 메타를 아예 지웠는데, 그러면 iOS 기본값(default = 흰 배경 + 검은 글씨)이
-       적용되어 앱을 열 때 상태바와 시작 배경이 흰색으로 번쩍였다(2026-12-08 실기기 녹화 확인).
-     · **black** 은 웹뷰가 상태바 '아래'에서 시작하므로 블러가 생기지 않으면서, 앱을 여는 순간의
-       상태바를 검은 배경 + 흰 글씨로 고정한다. default 처럼 흰 배경 + 검은 글씨가 되지 않는다.
-     · black-translucent 는 다시 쓰지 않는다 — 블러가 돌아온다. -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- 상태바 스타일 (v1.7.23) — content="default"
+     · v1.7.23 에서 앱 실행 화면을 **흰 배경 + 검정 레터링**으로 바꿨으므로 상태바도 흰 바탕 + 검은 시계인
+       **default** 로 맞췄다. 시작 화면(#ffffff)과 상태바가 같은 흰색이라 앱을 열 때 상태바 자리만 색이
+       튀는 일이 없다. (`black` 이면 흰 시작 화면 위에 검은 띠가 한 번 보인다.)
+     · **black-translucent** 는 iOS 26+ 에서 Liquid Glass 블러를 만들므로 여전히 쓰지 않는다.
+     · v1.7.8 ~ v1.7.22 는 앱 배경이 어두워 `black`(검은 바 + 흰 시계)을 썼다. 그 기록: `black` 은 웹뷰가
+       상태바 '아래'에서 시작해 블러가 생기지 않는다. 다만 실행 첫 순간의 흰 시작 화면과는 어긋났다. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="선데이">
-<!-- 시작 인트로 (v1.7.22) — 인트로 CSS·스크립트는 **이 파일 한 곳에만** 있다.
+<!-- 시작 인트로 (v1.7.23) — 인트로 CSS·스크립트는 **이 파일 한 곳에만** 있다.
 
-     흐름: iOS 시작 화면(splash-dark-v2-*.png = #0e1116 단색)
-       → 웹 인트로 오버레이(#0e1116) 위에 필기체 로고가 한 번 나타나고(0.18초 페이드인)
+     흐름: iOS 시작 화면(splash-light-v1-*.png = #ffffff 단색)
+       → 웹 인트로 오버레이(#ffffff) 위에 **검정** 필기체 로고(wordmark-black.png)가 한 번 나타나고(0.18초 페이드인)
        → 1.25초 머문 뒤 오버레이 전체가 0.34초 페이드아웃 → 홈 화면.
+
+     v1.7.23 — 다크 인트로 → **라이트(흰 배경 + 검정 레터링)** 로 전환한 이유:
+       · v1.7.22 까지는 배경이 #0e1116 이었다. 그런데 iOS 가 앱 창을 열 때와 스플래시→웹뷰 전환에서
+         WKWebView 기본 배경(흰색/밝은 회색)이 0.1초 비치는 구간이 남아, 검정 배경과 부딪혀 반짝였다
+         (2026-12-10 사용자 녹화 f_059~060 · f_084~086).
+       · 흰색이 반드시 비치는 구조라면 **처음부터 흰 배경 + 검정 레터링**으로 통일하는 쪽이 낫다는
+         사용자 판단에 따라 시작 화면·인트로·첫 페인트 배경을 모두 #ffffff 로 맞췄다.
+       · 로고는 흰 로고(transparent PNG)의 알파만 그대로 두고 잉크를 검정(#111318)으로 바꾼
+         `wordmark-black.png` (720×146) — 모양·크기·여백은 흰 로고와 똑같다.
 
      v1.7.22 에서 걷어낸 것 (깜빡임의 원인):
        · `body > :not(#introSplash) { opacity: 0 }` 규칙 삭제 — 오버레이가 이미 화면을 불투명하게
@@ -80,7 +96,7 @@
     d.classList.add("intro-on");
     window.__sfdIntroAt = Date.now();
 
-    // app.js 가 어떤 이유로 못 돌아도 다크 화면에 갇히지 않게 4초 뒤 스스로 걷는다.
+    // app.js 가 어떤 이유로 못 돌아도 흰 인트로 화면에 갇히지 않게 4초 뒤 스스로 걷는다.
     setTimeout(function () {
       if (!d.classList.contains("intro-on")) return;
       d.classList.remove("intro-on", "intro-go", "intro-out");
@@ -91,29 +107,29 @@
   } catch (e) { /* 저장소를 못 쓰면 인트로 없이 연다 */ }
 })();
 </script>
-<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.22) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
-     스타일 없는 본문(흰 배경·좌상단 큰 로고·글자)이 비치던 FOUC 를 없앤다.
-     <html style="background:#0e1116"> 로 태그가 만들어지는 순간부터 다크이고, 이 블록이 그 위에
+<!-- 첫 페인트 인라인 크리티컬 CSS (v1.7.23) — styles.css(6,000줄)가 도착하기 전 0.1~0.2초 동안
+     스타일 없는 본문(흰 배경·좌상단 큰 로고·글자)이 비칠 수 있는 구간을 흰 인트로와 같은 색으로 덮는다.
+     <html style="background:#ffffff"> 로 태그가 만들어지는 순간부터 흰색이고, 이 블록이 그 위에
      본문 배경·오버레이·로고 규칙을 head 에서 가장 먼저 해석시킨다.
-     → 어떤 움직임도 없이 '다크 화면 → 로고 1회 → 페이드아웃 → 홈'만 남는다. -->
+     → 어떤 움직임도 없이 '흰 화면 → 검정 로고 1회 → 페이드아웃 → 홈'만 남는다. -->
 <style>
-  /* 첫 0ms 배경 — 클래스 조건 없이 다크로 못 박는다.
-     iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)이 흰색/밝은 회색이라 생기던 흰 번쩍임을
-     시작 화면(splash-dark-v2-*.png)·인트로 오버레이와 같은 #0e1116 으로 이어 붙인다.
+  /* 첫 0ms 배경 — 클래스 조건 없이 흰색으로 못 박는다 (v1.7.23).
+     iOS 가 앱 창을 띄우는 첫 순간(iOS 기본 시작 배경)과 스플래시→웹뷰 전환에서 흰색/밝은 회색이 비치는데,
+     시작 화면(splash-light-v1-*.png)·인트로 오버레이와 같은 #ffffff 로 맞춰 그 구간이 보이지 않게 한다.
      인트로를 건너뛰는 경우에도 같은 색으로 이어지고, styles.css 가 도착하면 테마 색으로 넘어간다. */
-  html, body { margin: 0; background: #0e1116; color: #f4f5f7; }
+  html, body { margin: 0; background: #ffffff; color: #111318; }
 
   /* 인트로 동안의 배경·스크롤 고정 — 페이드아웃(intro-out)이 시작될 때만 풀린다.
      styles.css 의 `html{background:var(--bg)}` · `body{background:var(--bg)}` 가 도착하는 순간
-     body 배경이 테마 색(라이트 모드 #f4f5f7)으로 다시 칠해져, 오버레이 가장자리나 상태바 정착
-     1프레임 틈으로 회색이 비치던 문제를 막는다. intro-out 이후에는 홈 테마 색으로 돌아간다. */
+     body 배경이 테마 색으로 다시 칠해져 오버레이 가장자리나 상태바 정착 1프레임 틈으로 비치던 문제를 막는다.
+     v1.7.23 은 흰색 고정 — 인트로가 흰 배경이라 페이드아웃 동안에도 흰색으로 유지된다. */
   html.intro-on:not(.intro-out),
   html.intro-on:not(.intro-out) body {
     overflow: hidden;
-    background: #0e1116 !important;
+    background: #ffffff !important;
   }
 
-  /* 오버레이 — 화면 전체를 #0e1116 로 덮는다(터치는 통과).
+  /* 오버레이 — 화면 전체를 #ffffff 로 덮는다(터치는 통과).
      iOS 가 상태바 자리를 잡으며 웹뷰 높이를 한 번 줄이는 순간 가장자리에 1프레임 틈이 생기지 않게
      화면보다 위아래·좌우로 24px 넓게 깐다. */
   #introSplash {
@@ -121,20 +137,21 @@
     position: fixed;
     inset: -24px;
     z-index: 9999;
-    background: #0e1116;
+    background: #ffffff;
     opacity: 1;
     pointer-events: none;
     -webkit-tap-highlight-color: transparent;
   }
   html.intro-on #introSplash { display: block; }
 
-  /* 필기체 로고 — 화면 폭의 68%(최대 270px), 화면 정중앙에 고정.
-     wordmark-white.png 는 둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
+  /* 필기체 로고 — 화면 폭의 68%(최대 270px), 화면 정중앙보다 조금 위(세로 44%)에 고정 (v1.7.23).
+     wordmark-black.png 는 흰 로고의 알파를 그대로 쓴 검정 잉크(720×146)라 여백·비율이 같다.
+     둘레에 투명 여백(좌우 4px / 720)이 있어, width 를 그대로
      min(68vw, 270px) 로 주면 잉크가 1.9% 작게 보인다 → 720/706 을 곱해 '보이는 잉크' 폭을 맞춘다.
      이동·확대·키프레임 없이 opacity 만 바꾼다. */
   #introSplashMark {
     position: fixed;
-    top: 50%;
+    top: 44%;   /* v1.7.23 — 정중앙(50%)에서 조금만 위로. translate(-50%,-50%) 이므로 값이 곧 로고 중심 높이 */
     left: 50%;
     width: calc(min(68vw, 270px) * 720 / 706);
     height: auto;
@@ -156,28 +173,28 @@
     transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
   }
 </style>
-<link rel="stylesheet" href="./styles.css?v=1.7.22">
+<link rel="stylesheet" href="./styles.css?v=1.7.23">
 <!-- Supabase SDK · 설정 · 앱을 함께 defer로 받아 초기 로드 워터폴을 없앱니다 (v1.7.1) -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="./config.js?v=1.7.22"></script>
-<script defer src="./app.js?v=1.7.22"></script>
+<script defer src="./config.js?v=1.7.23"></script>
+<script defer src="./app.js?v=1.7.23"></script>
 </head>
 <body>
 
-<!-- 시작 인트로 (v1.7.22) — 화면 전체를 #0e1116 로 덮은 오버레이 한가운데에
-     필기체 로고(wordmark-white.png)가 제자리에서 한 번 나타나고(투명도만 0 → 1, 0.18초),
+<!-- 시작 인트로 (v1.7.23) — 화면 전체를 #ffffff 로 덮은 오버레이의 세로 44% 지점에
+     검정 필기체 로고(wordmark-black.png)가 제자리에서 한 번 나타나고(투명도만 0 → 1, 0.18초),
      1.25초 머문 뒤 오버레이 전체가 0.34초로 페이드아웃하며 홈 화면이 드러난다.
-     · 시스템 시작 화면(splash-dark-v2-*.png)에는 로고가 없다 → 로고는 앱 실행 동안 이 한 번만 그려진다.
-     · 로고 위치는 인라인 CSS 의 `position:fixed; top:50%; left:50%; translate(-50%,-50%)` 하나뿐이고,
+     · 시스템 시작 화면(splash-light-v1-*.png)에는 로고가 없다 → 로고는 앱 실행 동안 이 한 번만 그려진다.
+     · 로고 위치는 인라인 CSS 의 `position:fixed; top:44%; left:50%; translate(-50%,-50%)` 하나뿐이고,
        뷰포트가 확정되고 이미지가 디코딩된 뒤에야 나타나므로 위아래로 움직이거나 늦게 튀어나올 구간이 없다.
      · html.intro-on 일 때만 보이고, app.js 가 페이드아웃을 끝내면 통째로 지운다. -->
 <div id="introSplash" aria-hidden="true">
-  <img id="introSplashMark" src="./icons/wordmark-white.png?v=1.7.22" width="720" height="146" alt="" decoding="sync" fetchpriority="high" draggable="false">
+  <img id="introSplashMark" src="./icons/wordmark-black.png?v=1.7.23" width="720" height="146" alt="" decoding="sync" fetchpriority="high" draggable="false">
 </div>
 <script>
 /* 로고를 켜는 시점 (v1.7.22) — ①뷰포트 높이가 확정되고 ②로고 PNG 가 디코딩된 뒤에 딱 한 번.
    · iOS 홈 화면 앱은 실행 직후 화면 전체 높이로 시작했다가 상태바 자리를 잡으며 뷰포트를 한 번 줄인다.
-     그 전에 로고를 그리면 `top:50%` 로 둔 로고가 화면 위에서 35px 튄다(2026-12-08 녹화 f_067→f_070 실측).
+     그 전에 로고를 그리면 `top:44%` 로 둔 로고가 화면 위에서 35px 튄다(2026-12-08 녹화 f_067→f_070 실측).
    · 이미지가 풀리기 전에 hold 가 시작되면, 로고가 페이드아웃과 겹쳐 한 번 번쩍이고 사라졌다(v1.7.22 이전). */
 (function () {
   var d = document.documentElement;
@@ -185,7 +202,7 @@
   var box = document.getElementById("introSplash");
   if (!d.classList.contains("intro-on")) {          // 인트로를 건너뛰는 경우 — 오버레이는 지운다
     if (box && box.parentNode) box.parentNode.removeChild(box);
-    d.style.removeProperty("background");            // 첫 프레임용 다크 인라인 배경도 걷는다
+    d.style.removeProperty("background");            // 첫 프레임용 흰 인라인 배경도 걷는다
     return;
   }
 
@@ -365,7 +382,7 @@
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.22" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="./icons/brand-logo.png?v=1.7.23" alt=""></span>
       <span class="brand-text">
         <strong>선데이프리다이빙</strong>
         <span class="brand-sub">
