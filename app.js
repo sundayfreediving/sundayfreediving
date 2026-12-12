@@ -373,8 +373,8 @@
       }
       renderScheduleChrome();
       renderPosts();
-      renderEducation();
-      // 교육 데이터 로드는 아래 handleSessionChange() 끝에서 한 번만 합니다.
+      // 교육 화면은 아래 handleSessionChange() 의 eduLoad 가 끝날 때 한 번만 그립니다 (v1.8.1).
+      //  여기서 한 번 더 그리면 같은 DOM(교육생·서류 목록)을 두 번 만들게 됩니다.
     }
     handleSessionChange(user).catch(function (err) {
       console.warn("[SFD] 세션 동기화 실패", err);
@@ -798,7 +798,10 @@
       if (state.registrationsAt && Date.now() - state.registrationsAt < 10000) refreshScheduleViews();
       else refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
     }
-    renderEducation();
+    // 교육 화면은 eduLoad 가 새 데이터를 받은 뒤 한 번만 그린다 (v1.8.1).
+    //  · 아직 아무것도 못 그린 상태(로그인 안내·불러오는 중)면 지금 그려 준다.
+    //  · 이미 그려 둔 화면이면 eduLoad 끝의 renderEducation 이 바뀐 내용으로 다시 그린다.
+    if (!edu.loaded) renderEducation();
     if (account.userId) eduLoad(true).catch(function () {});
   }
 
@@ -1027,11 +1030,16 @@
     if (useCloud()) {
       if (!state.cloudReady) await ensureCloud();
       if (useCloud() && sb) {
-        var postsRes = await sb.from("buddy_posts").select("*").order("created_at", { ascending: false });
+        // 글과 댓글은 서로를 기다릴 이유가 없어 함께 보낸다 (v1.8.1).
+        //  예전에는 게시글 응답이 끝난 뒤에야 댓글 요청이 출발해, 콜드 스타트에서 두 요청이
+        //  왕복 두 번(약 0.5초)으로 이어졌다. 두 테이블은 서로 독립이라 병렬이 안전하다.
+        var both = await Promise.all([
+          sb.from("buddy_posts").select("*").order("created_at", { ascending: false }),
+          sb.from("buddy_comments").select("*").order("created_at", { ascending: true })
+        ]);
+        var postsRes = both[0], commentsRes = both[1];
         if (postsRes.error) throw postsRes.error;
         state.posts = (postsRes.data || []).map(mapPost);
-
-        var commentsRes = await sb.from("buddy_comments").select("*").order("created_at", { ascending: true });
         if (commentsRes.error) throw commentsRes.error;
         state.comments = (commentsRes.data || []).map(mapComment);
       } else {
@@ -2383,6 +2391,7 @@
 
   // ---------- 버디 ----------
   var postListEl = $("#postList");
+  var postListHtml = null;   // 마지막으로 그린 버디 목록 HTML (v1.8.1 — 같은 내용 재렌더 생략)
   var postFormEl = $("#postForm");
   var postContentEl = $("#postContent");
   var postNicknameEl = $("#postNickname");
@@ -2412,8 +2421,15 @@
         : "아직 올라온 글이 없어요. 첫 번째 버디를 구해보세요.";
     }
 
-    postListEl.innerHTML = posts.map(function (p) {
-      var comments = state.comments.filter(function (c) { return c.post_id === p.id; });
+    // 댓글을 글마다 filter 로 훑으면 글 수 × 댓글 수만큼 반복한다 — 한 번 묶어 둔다 (v1.8.1)
+    var commentsByPost = {};
+    (state.comments || []).forEach(function (c) {
+      var key = c.post_id;
+      (commentsByPost[key] || (commentsByPost[key] = [])).push(c);
+    });
+
+    var html = posts.map(function (p) {
+      var comments = commentsByPost[p.id] || [];
       var open = !!state.openComments[p.id];
       var nick = p.nickname || "익명";
       var isMine = !!(p.author_token && p.author_token === myTok);
@@ -2481,6 +2497,10 @@
         + commentsHtml
         + '</article>';
     }).join("");
+    // 같은 내용이면 목록 DOM 을 다시 만들지 않는다 (v1.8.1) — 폴링·세션 반영의 중복 그리기 방지
+    if (html === postListHtml) return;
+    postListHtml = html;
+    postListEl.innerHTML = html;
   }
 
   function openPostEditSheet(post) {
@@ -3184,7 +3204,9 @@
     docsFold: null,
     doc: null,
     // 마지막으로 그린 데이터 서명 — 폴링에서 같으면 다시 그리지 않는다 (v1.7.1)
-    lastRenderSig: ""
+    lastRenderSig: "",
+    // 마지막으로 그린 화면 HTML — 같으면 DOM 을 다시 만들지 않는다 (v1.8.1)
+    lastHtml: null
   };
 
   function eduPlan(level) { return EDU_PLANS[level] || EDU_PLANS.AIDA2; }
@@ -4069,25 +4091,58 @@
     if (edu.pollTimer) { clearInterval(edu.pollTimer); edu.pollTimer = null; }
   }
 
+  // 교육 화면을 '지금 보이지 않을 때' 미리 그려 두는 일정 (v1.8.1)
+  //  · 첫 화면(홈)을 그리는 순간에 교육생·서류 목록까지 만들면 부팅이 그만큼 느려진다.
+  //  · 그렇다고 탭을 열 때까지 안 그리면 탭 전환이 늦어지므로, 첫 화면이 끝난 뒤 유휴 시간에 미리 만든다.
+  //    (iOS Safari 에는 requestIdleCallback 이 없어 setTimeout 으로 대신한다)
+  var eduIdleTimer = null;
+  function eduCancelIdleRender() {
+    if (!eduIdleTimer) return;
+    if (window.cancelIdleCallback) window.cancelIdleCallback(eduIdleTimer);
+    else clearTimeout(eduIdleTimer);
+    eduIdleTimer = null;
+  }
+  function eduScheduleIdleRender() {
+    if (eduIdleTimer || state.tab === "edu" || !account.userId || !edu.loaded || !bootDone) return;
+    var run = function () {
+      eduIdleTimer = null;
+      if (state.tab === "edu") return;      // 그사이 사용자가 탭을 열었다 — 그때 이미 그렸다
+      renderEducation({ force: true });
+    };
+    if (window.requestIdleCallback) eduIdleTimer = window.requestIdleCallback(run, { timeout: 4000 });
+    else eduIdleTimer = window.setTimeout(run, 1500);
+  }
+
   // ---------- 화면 ----------
   // opts.keepScroll — 폴링처럼 데이터만 새로 받아 다시 그릴 때 화면 스크롤 위치를 그대로 둔다 (v1.7.1)
   function renderEducation(opts) {
     var body = $("#eduBody");
     if (!body) return;
+    // 교육 탭을 보고 있지 않으면 그리지 않는다 (v1.8.1)
+    //  · 이 화면은 교육생 칩(46명) + 선택한 교육생 성취표 + 서류 목록(최대 400건) + 알림함 + 휴무일을
+    //    한 번에 만드는 앱에서 가장 무거운 DOM 이다. 홈을 보는 동안 보이지도 않는 이 화면을 뒤에서
+    //    만들면 그만큼 첫 화면과 탭 전환이 느려진다.
+    //  · 데이터(eduLoad)는 그대로 미리 받아 두고, 보이지 않을 때는 유휴 시간에 미리 그려 둔다
+    //    (eduScheduleIdleRender). 탭을 열면 setTab() 이 곧바로 그린다.
+    if (state.tab !== "edu" && !(opts && opts.force)) { eduScheduleIdleRender(); return; }
+    if (state.tab === "edu") eduCancelIdleRender();
     eduRenderPreviewChrome();
 
     if (!useCloud()) {
       body.innerHTML = '<div class="card edu-card"><p class="edu-empty">교육 기능은 클라우드(Supabase)에 연결된 상태에서 쓸 수 있어요.</p></div>';
+      edu.lastHtml = null;
       edu.lastRenderSig = eduDataSig();
       return;
     }
     if (!account.userId) {
       body.innerHTML = eduLoginGateHtml();
+      edu.lastHtml = null;
       edu.lastRenderSig = eduDataSig();
       return;
     }
     if (!edu.loaded) {
       body.innerHTML = '<div class="card edu-card"><p class="edu-empty">과정 정보를 불러오는 중…</p></div>';
+      edu.lastHtml = null;
       if (!edu.loading) eduLoad(false).catch(function () {});
       return;
     }
@@ -4102,6 +4157,11 @@
       html = '<div class="card edu-card edu-error-card"><p class="edu-empty">' + esc(edu.error) + '</p>'
         + '<button type="button" class="btn-ghost btn-small" data-edu-act="reload">다시 불러오기</button></div>' + html;
     }
+    // 지난번과 같은 HTML 이면 DOM 을 다시 만들지 않는다 (v1.8.1)
+    //  · 20초 폴링·세션 반영이 바뀐 것 없는 같은 내용으로 #eduBody 전체를 다시 그리던 비용을 없앤다.
+    //  · html 은 화면 상태에서만 나오는 문자열이라, 같다면 지금 화면이 곧 정답이다(입력 중인 값도 그대로).
+    if (html === edu.lastHtml) { edu.lastRenderSig = eduDataSig(); return; }
+    edu.lastHtml = html;
     var keepScroll = !!(opts && opts.keepScroll);
     // 저장 버튼을 누르기 전에 폴링·다른 화면 작업으로 다시 그려져도 입력 중인 내용을 잃지 않게 한다 (v1.7.4)
     var draft = edu.dirty ? eduCaptureDraft() : null;
@@ -10065,6 +10125,9 @@
       applySession(session);
     }
     whenPrefetched(applyPrefetched);
+    // 첫 화면이 끝난 뒤 — 교육 화면은 유휴 시간에 미리 만들어 둔다 (v1.8.1)
+    //  (eduLoad 가 아직이면 그쪽 finally 에서 이 함수를 다시 부른다)
+    eduScheduleIdleRender();
   }
 
   var LICENSE_KEY = "sfd.licensePhoto";
