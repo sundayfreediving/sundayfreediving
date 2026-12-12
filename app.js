@@ -4103,7 +4103,7 @@
     eduIdleTimer = null;
   }
   function eduScheduleIdleRender() {
-    if (eduIdleTimer || state.tab === "edu" || !account.userId || !edu.loaded) return;
+    if (eduIdleTimer || state.tab === "edu" || !account.userId || !edu.loaded || !bootDone) return;
     var run = function () {
       eduIdleTimer = null;
       if (state.tab === "edu") return;      // 그사이 사용자가 탭을 열었다 — 그때 이미 그렸다
@@ -10125,6 +10125,9 @@
       applySession(session);
     }
     whenPrefetched(applyPrefetched);
+    // 첫 화면이 끝난 뒤 — 교육 화면은 유휴 시간에 미리 만들어 둔다 (v1.8.1)
+    //  (eduLoad 가 아직이면 그쪽 finally 에서 이 함수를 다시 부른다)
+    eduScheduleIdleRender();
   }
 
   var LICENSE_KEY = "sfd.licensePhoto";
