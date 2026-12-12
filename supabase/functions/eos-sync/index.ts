@@ -497,8 +497,10 @@ Deno.serve(async (req: Request) => {
     const cards = parseCourses((await eos(jar, "/my_courses")).text);
     let matched: { courseId: string; courseTitle: string; student: EosStudent; html: string } | null = null;
 
-    // 4-1) 저장해 둔 매핑이 있으면 그 코스를 먼저
-    if (row?.eos_course_id) {
+    // 4-1) 저장해 둔 매핑이 있으면 그 코스를 먼저 — 단, 레벨이 바뀌었으면(승급) 쓰지 않는다
+    const cachedCard = cards.find((c) => c.id === String(row?.eos_course_id || ""));
+    const cacheLevelOk = !cachedCard || cachedCard.level.includes(levelKey);
+    if (row?.eos_course_id && cacheLevelOk) {
       const cached = await eos(jar, `/classbook/${row.eos_course_id}`);
       if (cached.status === 200 && cached.text.includes("students_ids")) {
         const parsed = parseClassbook(cached.text);
