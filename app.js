@@ -3161,6 +3161,11 @@
     saveTimer: null,
     savedTimer: null,
     saveState: "",
+    // AIDA EOS 실시간 반영 상태 (v1.8.0) — 저장 후 함수가 돌려준 짧은 결과 문구
+    eosState: "",
+    eosDetail: "",
+    eosBusy: false,
+    eosQueued: false,
     // 저장 버튼을 누르기 전 화면에서 바뀐 내용이 있는지 (v1.7.4 — 자동 저장 없음)
     dirty: false,
     // 아직 저장하지 않은 수영장 회차·회차 날짜 (v1.7.5)
@@ -6326,13 +6331,16 @@
   function eduSaveStateText() {
     if (edu.saving) return "저장 중…";
     if (edu.dirty) return "미저장 변경 · 저장 버튼을 눌러 주세요";
-    return edu.saveState || "";
+    var base = edu.saveState || "";
+    if (edu.eosState) return (base ? base + " · " : "") + edu.eosState;
+    return base;
   }
 
   function eduPaintSaveState() {
     var stateEl = $("#eduSaveState");
     if (stateEl) {
       stateEl.textContent = eduSaveStateText();
+      stateEl.title = edu.eosDetail || "";
       stateEl.classList.toggle("is-dirty", !!edu.dirty && !edu.saving);
     }
     eduSaveBtnState(edu.saving ? "saving" : "idle");
@@ -6467,6 +6475,8 @@
       edu.touched = {};
       edu.dirty = false;
       edu.saveState = "저장됨 · " + eduNowClock();
+      edu.eosState = "";
+      edu.eosDetail = "";
       if (stateEl) stateEl.textContent = edu.saveState;
       if (stateEl) stateEl.classList.remove("is-dirty");
       eduPaintCheckDates(state.checklist);
@@ -6475,6 +6485,8 @@
       eduPaintStudentChip(s);
       // 방금 저장한 상태를 그린 상태로 기억해 두어, 폴링이 같은 데이터로 다시 그리지 않게 한다
       edu.lastRenderSig = eduDataSig();
+      // AIDA EOS 에도 같은 내용을 반영한다 (강사 모드 · 관리자 계정)
+      if (!eduPreviewOn() && state.isAdmin) eduSyncEos(s);
       if (manual) {
         eduSaveBtnState("saved");
         clearTimeout(edu.savedTimer);
@@ -6502,6 +6514,103 @@
   function eduNowClock() {
     var d = new Date();
     return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  // ---------- AIDA EOS 실시간 반영 (v1.8.0) ----------
+  //   강사가 성취표를 저장하면 서버(Edge Function `eos-sync`)가 같은 내용을
+  //   AIDA EOS Classbook 에도 반영한다. 체크박스를 연달아 눌러 저장이 여러 번
+  //   일어나도 EOS 로그인 요청이 겹치지 않도록 한 번에 하나씩(직렬) 보낸다.
+  function eosSyncUrl() {
+    return String(CFG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/eos-sync";
+  }
+
+  function eduEosShort(r) {
+    if (!r) return "EOS 확인 실패";
+    var code = String(r.code || "");
+    if (code === "synced") return "EOS 반영";
+    if (code === "already") return "EOS 그대로";
+    if (code === "no_course") return "EOS 코스 없음";
+    if (code === "eos_locked") return "EOS 로그인 잠김";
+    if (code === "eos_login_failed") return "EOS 로그인 실패";
+    if (code === "forbidden" || code === "unauthorized") return "EOS 권한 없음";
+    if (code === "save_failed") return "EOS 저장 실패";
+    return "EOS 실패";
+  }
+
+  function eduEosDetail(r) {
+    if (!r) return "";
+    var out = [];
+    if (r.course_title) out.push("EOS 코스: " + r.course_title);
+    if (r.synced && r.synced.length) {
+      out.push("반영한 항목: " + r.synced.map(function (x) { return x.requirement; }).join(", "));
+    }
+    if (r.subreqs_saved) out.push("세부항목 " + r.subreqs_saved + "개 체크");
+    if (r.values_saved && r.values_saved.length) out.push("수치: " + r.values_saved.join(", "));
+    if (r.message) out.push(String(r.message));
+    if (r.missing && r.missing.length) out.push("반영 못 함: " + r.missing.slice(0, 3).join(" / "));
+    if (r.skipped && r.skipped.length) {
+      out.push("넘어간 항목: " + r.skipped.slice(0, 3).map(function (x) { return x.requirement + "(" + x.reason + ")"; }).join(" / "));
+    }
+    return out.join("\n");
+  }
+
+  function eduEosPaint(r, fallback) {
+    edu.eosState = r ? eduEosShort(r) : (fallback || "");
+    edu.eosDetail = r ? eduEosDetail(r) : "";
+    var el = $("#eduSaveState");
+    if (el) {
+      el.textContent = eduSaveStateText();
+      el.title = edu.eosDetail || "";
+    }
+  }
+
+  async function eduSyncEos(s) {
+    if (!s || !sb || !state.isAdmin || eduPreviewOn()) return null;
+    if (!CFG.SUPABASE_URL) return null;
+    // 한 번에 하나만 — 진행 중에 들어오면 마지막 한 번만 이어서 처리
+    if (edu.eosBusy) { edu.eosQueued = true; return null; }
+    edu.eosBusy = true;
+    eduEosPaint(null, "EOS 반영 중…");
+    var result = null;
+    try {
+      var sess = await sb.auth.getSession();
+      var token = sess && sess.data && sess.data.session ? sess.data.session.access_token : "";
+      if (!token) throw new Error("세션이 없어요");
+      var res = await fetch(eosSyncUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: CFG.SUPABASE_ANON_KEY,
+          Authorization: "Bearer " + token
+        },
+        body: JSON.stringify({
+          student_id: s.id,
+          student_name: s.student_name || "",
+          email: s.email || "",
+          level: s.level || "AIDA2",
+          checklist: s.checklist || {},
+          theory_done: !!s.theory_done
+        })
+      });
+      var data = null;
+      try { data = await res.json(); } catch (err) { data = null; }
+      if (!data) data = { ok: false, code: "error", message: "EOS 서버가 응답하지 않았어요." };
+      if (!data.ok && !data.code) data.code = "error";
+      result = data;
+      // 오래된 학생 화면에 결과를 덮지 않는다
+      if (eduSelectedStudent() && eduSelectedStudent().id === s.id) eduEosPaint(data);
+    } catch (err) {
+      result = { ok: false, code: "error", message: eduErrorText(err) };
+      if (eduSelectedStudent() && eduSelectedStudent().id === s.id) eduEosPaint(result);
+    } finally {
+      edu.eosBusy = false;
+      if (edu.eosQueued) {
+        edu.eosQueued = false;
+        var again = eduSelectedStudent();
+        if (again) setTimeout(function () { eduSyncEos(again); }, 800);
+      }
+    }
+    return result;
   }
 
   // 강사 — 수영장 수업 회차 토글 (v1.7.5)
@@ -6711,6 +6820,8 @@
       edu.touched = {};
       edu.pendingFlash = {};
       edu.saveState = "";
+      edu.eosState = "";
+      edu.eosDetail = "";
       lsSet("sfd.eduStudent", pickId);
       // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
       if (wasAddOpen || !$("#eduEditorHost")) { renderEducation(); return; }

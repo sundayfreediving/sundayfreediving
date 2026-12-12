@@ -752,3 +752,34 @@ EOS는 브라우저에서 바로 호출할 수 없어(CORS·세션 쿠키) Supab
 - 배포(수정 시): Supabase Management API
   `POST /v1/projects/zkasgmwpxvselxksdkez/functions/deploy?slug=aida-login` (multipart: `metadata` + `file=index.ts`),
   개인 액세스 토큰이 필요합니다(계정 → Access Tokens).
+
+---
+
+## 12. 과정성취표 → AIDA EOS 실시간 반영 (v1.8.0)
+
+강사 모드에서 교육생 성취표를 **저장할 때마다** 같은 내용이 AIDA EOS Classbook 에도 자동으로 반영됩니다.
+(자동 저장은 없으므로 저장 버튼을 누를 때 한 번만 호출됩니다.)
+
+- 함수: `supabase/functions/eos-sync/index.ts` (프로젝트 `zkasgmwpxvselxksdkez`, `verify_jwt: false`)
+- 권한: 요청의 Supabase JWT 이메일이 관리자(`sundayfreediving@gmail.com`)일 때만 실행
+- 비밀: EOS 계정은 **Edge Function Secrets**(`EOS_EMAIL`, `EOS_PASSWORD`)에만 저장. 코드·깃에 평문 없음
+- 입력: `{ student_id, student_name, email, level, checklist, theory_done }` (`dry_run: true` 면 저장 없이 계획만 반환)
+- EOS 저장 경로
+  1. `GET /Login` → `POST /fetch/fetch_check_login.php` (세션 쿠키)
+  2. `GET /my_courses` → 레벨·이름으로 후보 코스를 좁히고 `/classbook/{id}` 의 학생 이메일로 확정
+  3. 요구항목 체크: `POST /classbook/{id}` (`students_ids[]` + 체크된 `req*<학생>*<요구>` + `save=Save`)
+  4. 수영장·개방수역: `POST /fetch/fetch_modal_values_classbook.php` 로 모달을 읽고
+     `POST /fetch/fetch_save_modal_subrequirements.php`(세부항목) · `POST /fetch/fetch_save_modal_values.php`(STA·DYN·CWT)
+- 대응 규칙(앱 → EOS)
+  - `Medical Certificate` ← 의료진술서 + 책임면제 동의서 둘 다 체크
+  - `Theory Exam` ← 이론시험 체크(또는 이론 완료)
+  - `Pool Requirements` ← 제한수역 항목을 **항목별로** 대응해 체크하고 STA·DYN 수치를 저장
+  - `Open Water Requirements` ← 개방수역 항목을 항목별로 대응해 체크하고 CWT 수치를 저장
+  - AIDA4 는 EOS 에 수치 칸이 없어 체크만 반영합니다.
+- 안전장치
+  - EOS 에서 `disabled`/잠김(수료 처리)인 항목은 건드리지 않고 결과만 보고
+  - 요구항목 체크는 새로 체크할 게 있을 때만 전송하며, 폼에는 그 페이지의 체크된 항목을 모두 담아 다른 항목이 풀리지 않게 함
+  - 저장 후 다시 읽어 확인하고, 저장 전에 체크돼 있던 항목이 풀렸으면 자동으로 되살림
+- 매핑 캐시: `student_courses.eos_course_id` · `eos_student_id` · `eos_synced_at` (migration-v1.8.0.sql)
+- 화면 표시: 저장 상태줄에 `저장됨 · 12:34 · EOS 반영 / EOS 그대로 / EOS 코스 없음 / EOS 로그인 잠김`
+  (자세한 내용은 상태줄에 마우스를 올리면 title 로 보입니다)
