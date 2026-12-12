@@ -1,37 +1,36 @@
-/* 선데이프리다이빙 PWA — Service Worker (v1.7.24)
+/* 선데이프리다이빙 PWA — Service Worker (v1.8.1)
    · 페이지 이동(index.html) 은 항상 네트워크 우선 — 새 버전이 바로 반영되도록
    · ?v= 가 붙은 버전 관리 에셋(.js · .css)은 캐시 우선 — 재실행·재방문이 즉시 뜨도록
    · 그 밖의 파일은 캐시 우선 + 뒤에서 조용히 갱신
    · 오프라인일 때만 캐시로 대체
+
+   v1.8.1 — 버전을 이 파일의 VERSION 한 곳에서만 관리한다.
+   · APP_SHELL 의 ?v= 주소를 VERSION 으로 만들어, index.html 의 ?v= 만 같이 올리면 항상 맞는다.
+     (v1.8.0 까지는 VERSION · APP_SHELL · index.html 이 따로 놀아, index.html 이 요청하지도 않는
+      `?v=1.7.24` 주소를 미리 받아 두고 실제 요청은 네트워크로 나가는 일이 있었다)
+   · 같은 파일을 '버전 없는 주소'와 '버전 주소'로 두 번 받지 않는다 — 설치 전송량이 절반이 된다.
+   · cache.addAll 은 한 파일만 404 여도 전부 버리므로, 파일별로 받아 하나가 빠져도 나머지는 남긴다.
 */
-const VERSION = "1.8.0";
+const VERSION = "1.8.1";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
+// index.html 이 요청하는 주소와 정확히 같은 주소를 미리 받아 둔다 (?v= 가 캐시 키에 들어간다)
+function asset(path) { return path + "?v=" + VERSION; }
+
 const APP_SHELL = [
-  "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
-  "./config.js",
-  "./manifest.webmanifest",
-  // v1.7.18 — index.html 이 실제로 요청하는 '버전 붙은' 주소도 미리 받아 둔다.
-  //  (?v= 가 붙은 주소는 캐시 키가 달라서, 이게 없으면 첫 콜드 스타트만 네트워크를 기다린다)
-  "./styles.css?v=1.7.24",
-  "./app.js?v=1.7.24",
-  "./config.js?v=1.7.24",
-  "./manifest.webmanifest?v=1.7.24",
+  asset("./styles.css"),
+  asset("./app.js"),
+  asset("./config.js"),
+  asset("./manifest.webmanifest"),
+  asset("./icons/wordmark-black.png"),   // 인트로 검정 레터링
   "./icons/brand-logo.png",
-  "./icons/wordmark-white.png",
-  "./icons/wordmark-white.png?v=1.7.24",
-  // v1.7.23 — 흰 배경 인트로의 검정 레터링(인트로에서 실제로 쓰는 그림)
-  "./icons/wordmark-black.png",
-  "./icons/wordmark-black.png?v=1.7.24",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/favicon-32.png"
-  // v1.7.20 — iOS 시작 화면(splash-dark-v2-*.png 8장)은 서비스워커를 거치지 않고
+  // v1.7.20 — iOS 시작 화면(splash-*-*.png 8장)은 서비스워커를 거치지 않고
   //  iOS 가 홈 화면 앱을 띄울 때 직접 읽으므로 여기에 넣지 않는다(캐시만 110KB 늘어난다).
 ];
 
@@ -40,7 +39,10 @@ self.addEventListener("install", function (event) {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(APP_SHELL).catch(function () { /* 일부 파일이 없어도 설치는 계속 */ });
+      // 파일별로 받아 둔다 — 하나가 없어도 나머지 셸은 캐시에 남는다.
+      return Promise.all(APP_SHELL.map(function (url) {
+        return cache.add(url).catch(function () { return null; });
+      }));
     })
   );
 });
