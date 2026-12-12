@@ -6486,7 +6486,8 @@
       // 방금 저장한 상태를 그린 상태로 기억해 두어, 폴링이 같은 데이터로 다시 그리지 않게 한다
       edu.lastRenderSig = eduDataSig();
       // AIDA EOS 에도 같은 내용을 반영한다 (강사 모드 · 관리자 계정)
-      if (!eduPreviewOn() && state.isAdmin) eduSyncEos(s);
+      //   ⚠ 여기서 `state` 는 eduGatherProgress() 결과라 state.isAdmin 이 없다 — 강사 모드는 isAdminView() 로 본다
+      if (isAdminView()) eduSyncEos(s);
       if (manual) {
         eduSaveBtnState("saved");
         clearTimeout(edu.savedTimer);
@@ -6565,7 +6566,7 @@
   }
 
   async function eduSyncEos(s) {
-    if (!s || !sb || !state.isAdmin || eduPreviewOn()) return null;
+    if (!s || !sb || !isAdminView()) return null;
     if (!CFG.SUPABASE_URL) return null;
     // 한 번에 하나만 — 진행 중에 들어오면 마지막 한 번만 이어서 처리
     if (edu.eosBusy) { edu.eosQueued = true; return null; }
