@@ -160,6 +160,7 @@ function levelOf(title: string): string {
   else if (/아이다\s*3|aida\s*3/i.test(s)) level = "AIDA3";
   else if (/아이다\s*2|aida\s*2/i.test(s)) level = "AIDA2";
   else if (/아이다\s*1|aida\s*1/i.test(s)) level = "AIDA1";
+  else if (/투어/.test(s)) level = "투어";
   else if (/이론/.test(s)) level = "이론";
   return level.length > MAX_LEVEL ? level.slice(0, MAX_LEVEL) : level;
 }
