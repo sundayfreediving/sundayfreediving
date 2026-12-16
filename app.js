@@ -18,13 +18,15 @@
   var RING_C = 2 * Math.PI * RING_R;
 
   var LEVEL_COLORS = {
-    "AIDA1": "#4a90c2",
-    "AIDA2": "#0d8797",
-    "AIDA3": "#0b6b8f",
-    "AIDA4": "#5a3f80",
+    "AIDA1": "#eab308",
+    "AIDA2": "#eab308",
+    "AIDA3": "#eab308",
+    "AIDA4": "#eab308",
+    "이론": "#eab308",
+    "체험": "#eab308",
     "트레이닝": "#e8964e",
     "자율연습": "#4f9169",
-    "투어": "#b26a92",
+    "투어": "#2563eb",
     "기타": "#78899a"
   };
 
@@ -990,14 +992,17 @@
   }
 
   function mapSchedule(row) {
+    var title = row.title || "";
+    var level = row.level || "";
+    if (/투어/.test(title) && (!level || level === "기타")) level = "투어";
     return {
       id: row.id,
-      title: row.title || "",
+      title: title,
       class_date: String(row.class_date || row.date || "").slice(0, 10),
       start_time: String(row.start_time || "").slice(0, 5),
       end_time: row.end_time ? String(row.end_time).slice(0, 5) : "",
       location: row.location || "",
-      level: row.level || "",
+      level: level,
       capacity: row.capacity === null || row.capacity === undefined ? null : parseInt(row.capacity, 10),
       notes: row.notes || ""
     };
