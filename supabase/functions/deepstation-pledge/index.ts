@@ -31,6 +31,8 @@ const CORS = {
 const DS_BASE = "https://deepstation.kr";
 const DS_UPDATE = DS_BASE + "/rez/pledge-update.php";
 const REZ_RE = /^R[0-9]{8,20}$/;
+// 서약서 페이지 GET 에서 받은 세션 쿠키(PHPSESSID 등) — 같은 실행 안에서 이어지는 POST 에 그대로 씁니다.
+let cookieJar = "";
 const UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
@@ -118,6 +120,13 @@ async function readPage(rezId: string): Promise<PageInfo> {
       signal: AbortSignal.timeout(15000),
     });
     const html = await res.text();
+    try {
+      const sc = typeof (res.headers as any).getSetCookie === "function"
+        ? (res.headers as any).getSetCookie()
+        : [res.headers.get("set-cookie") || ""];
+      const pairs = sc.map((c: string) => String(c || "").split(";")[0].trim()).filter(Boolean);
+      if (pairs.length) cookieJar = pairs.join("; ");
+    } catch (_e) { /* 쿠키를 못 담아도 그냥 진행 */ }
     if (!res.ok || isErrorPage(html) || !/name=["']rez_id["']/i.test(html)) return { ...blank, status: res.status };
     return {
       ok: true,
@@ -180,6 +189,7 @@ async function postPledge(input: SubmitInput) {
         Accept: "text/html,application/xhtml+xml",
         Referer: `${DS_BASE}/p/${input.rezId.replace(/^R/, "")}/u`,
         Origin: DS_BASE,
+        ...(cookieJar ? { Cookie: cookieJar } : {}),
       },
       body: body.toString(),
       redirect: "follow",
