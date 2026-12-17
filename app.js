@@ -889,6 +889,12 @@
     //  · 이미 그려 둔 화면이면 eduLoad 끝의 renderEducation 이 바뀐 내용으로 다시 그린다.
     if (!edu.loaded) renderEducation();
     if (account.userId) eduLoad(true).catch(function () {});
+    // 딥스테이션 서약서 — 연결된 예약과 내 제출 기록을 받아 두고, 작성할 것이 있으면 팝업을 띄운다 (v1.8.7)
+    if (account.userId) {
+      dsLoad(true).then(function () { dsMaybePopup(); }).catch(function () {});
+    } else {
+      dsReset();
+    }
   }
 
   async function endAccountSession(reload) {
@@ -2092,6 +2098,7 @@
         + (s.location ? '<span class="mi"><svg><use href="#i-pin"/></svg>' + esc(s.location) + '</span>' : '')
         + (s.level ? '<span class="chip">' + esc(s.level) + '</span>' : '')
         + '</div>'
+        + dsCardHtml(s)
         + (notes ? '<p class="event-notes">' + esc(notes) + '</p>' : '')
         + '<div class="event-signup">'
         + '<div class="reg-line"><span class="reg-count">' + esc(seat) + '</span>'
@@ -7566,6 +7573,681 @@
     docPadInit(canvas, saved && saved.guardian_signature_data ? saved.guardian_signature_data : "");
   }
 
+  // =========================================================
+  //  딥스테이션 이용규정서약서 (v1.8.7)
+  //   · 강사가 딥스 일정에 예약번호(R...)를 연결해 두면
+  //   · 그 수업 교육생(신청자이거나 일정 제목에 본인 이름)에게 서약서가 자동으로 뜨고
+  //   · 작성·서명하면 딥스테이션으로 **바로 제출**됩니다 (Edge Function `deepstation-pledge`).
+  //   · 이용일·이용시간은 딥스테이션 서약서 페이지가 알려 주는 값을 그대로 씁니다.
+  // =========================================================
+  var DS_REZ_RE = /^R[0-9]{8,20}$/;
+  var DS_PROFILE_KEY = "sfd.pledgeProfile";
+
+  var ds = {
+    reservations: [],
+    all: [],
+    mine: [],
+    loading: false,
+    loaded: false,
+    opened: {},      // 이번 실행에서 이미 띄운 예약번호
+    target: null,    // 지금 작성 중인 대상 { res, schedule }
+    busy: false,
+    pad: null,
+    lastLoadAt: 0
+  };
+
+  var DS_RULES_BASIC = [
+    "이용 시간: 키 지급부터 반납까지 3시간 / 딥탱크 부이 1세션당 90분 (초과 시 이용제재·경고, 초과요금 발생)",
+    "운영시간은 1부 08:00 ~ 5부 23:00. 예약 30분 전부터 입장할 수 있고, 30분 이후 입장해도 퇴실 시간은 예약 시와 같습니다.",
+    "개인 물품 분실은 본인 책임이며 딥스테이션은 보관·책임 의무를 지지 않습니다. (유실물은 5부 마감 후 수거해 6개월 보관 뒤 폐기)",
+    "젖은 슈트(수영복)로 이동할 때는 비치된 에어 컴프레서를 이용한 뒤 이동하고, 가급적 계단을 이용합니다.",
+    "모든 다이버는 딥스테이션의 안전 수칙을 알고 존중하고 준수해야 하며, 위반 시 출입이 금지될 수 있습니다.",
+    "모든 다이버의 자격증 확인은 필수입니다. (교육생은 강사 인솔 하에만 가능)",
+    "음주 상태의 다이버는 입장 및 시설 이용이 불가합니다.",
+    "전염성 질환이 있거나 안전에 영향을 줄 수 있는 건강 내력은 반드시 알려야 합니다. 임산부를 포함해 다이빙 협회 표준상 입수가 금지된 고위험군은 서류 제출 여부와 무관하게 입수·다이빙이 엄격히 금지됩니다.",
+    "각 레벨의 인식표를 이용 시간이 끝날 때까지 유지하고 키와 함께 반납해야 합니다.",
+    "건물 안에서는 지정된 슬리퍼를 이용하고 기타 신발 착용은 금지합니다. 미착용·맨발 이동으로 생긴 사고의 책임은 본인에게 있습니다.",
+    "유·무상으로 지급된 장비의 파손·도난, 다이버 간 장비로 인한 부상·파손·도난에 대해 시설은 책임지지 않습니다.",
+    "개인 특수 장비(DPV·CCR 등) 사용 시 반드시 시설에 고지해야 합니다. (CCR 은 베일아웃 탱크 필수)",
+    "모노핀은 형태·재질·길이와 무관하게 사용할 수 있으나 사용 전 시설에 고지해야 하고, 사양으로 인한 문제·안전사고의 책임은 사용자와 인솔 강사에게 있습니다.",
+    "프리/스쿠버 다이버 부력 조절용 웨이트 외 개방형 넥 웨이트와 부이 고정용 웨이트 사용은 금지합니다.",
+    "딥스테이션이 제공하는 공기통 외 개인 공기통 반입은 금지합니다.",
+    "풀장 안에서는 수모를 반드시 착용하고, 생수 외 음식물 반입·섭취는 불가합니다.",
+    "시설 이용은 예약자 본인 이용이 원칙입니다. 대리 예약·대리 이용은 이용 2일 전까지 공식 이메일로 사유서를 제출해야 합니다."
+  ];
+
+  var DS_RULES_DIVE = [
+    "스쿠버 다이빙과 프리다이빙 병행은 금지됩니다.",
+    "모든 다이버는 각 단체와 딥스테이션의 규칙을 존중해야 하며, 규칙이 다를 때는 가장 보수적인 규칙을 따릅니다. 수심 등 규칙 위반 시 출입이 금지될 수 있습니다.",
+    "스쿠버·프리다이빙에는 잠재적 위험이 있고 심각한 상해·사망을 초래할 수 있음을 인지하며, 다이버의 책임 하에 진행됩니다.",
+    "교육은 반드시 승인된 강사의 직접적인 감독과 책임 하에만 수행됩니다.",
+    "버디의 안전 책임과 상태 확인 의무가 있으며, 건강·안전 규정 위반 시 상호 공동 책임이 있습니다. 프리다이빙은 한 사람이 하강하는 동안 다른 사람이 표면에서 감독하고 필요 시 도울 준비를 해야 합니다.",
+    "수중 스태틱은 버디와 강사의 감독 하에 1.2~2.3m 구간에서만 제한적으로 허용되고, 수중 행잉은 금지됩니다.",
+    "모든 수심에서 다이빙할 때는 반드시 세이프티와 함께 진행합니다.",
+    "노핀(CNF) 연습은 강사 인솔 하에 레벨 3 이상, 노핀 서약서 작성 후 인솔 강사의 감독 아래 별도 인식표를 착용하고 제한적으로 이용할 수 있습니다.",
+    "36m 구간에서 다이빙하는 프리다이버는 반드시 랜야드를 착용합니다.",
+    "위험에 처한 다이버를 발견하면 즉각 구조에 동참해야 합니다."
+  ];
+
+  var DS_CNF_NOTE = "노핀(CNF) 서약서 · 책임면제 및 위험가정 동의서에 동의하는 경우, 본인은 노핀 트레이닝이 잠재적 위험을 가지며 심각한 상해·사망을 초래할 수 있음을 인지하고, 반드시 강사의 감독하에 진행할 것과 트레이닝 중 발생한 부상·사망 등에 대해 딥스테이션과 그 고용인·직원·대리인·계약자·위탁자에게 민·형사상 책임을 묻지 않을 것을 서약합니다.";
+
+  function dsEndpoint() {
+    return String(CFG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/deepstation-pledge";
+  }
+
+  async function dsCall(payload) {
+    if (!sb) throw new Error("연결이 준비되지 않았어요.");
+    var sess = await sb.auth.getSession();
+    var token = sess && sess.data && sess.data.session ? sess.data.session.access_token : "";
+    if (!token) throw new Error("로그인이 필요해요. 다시 로그인해 주세요.");
+    var res = await fetch(dsEndpoint(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: CFG.SUPABASE_ANON_KEY,
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify(payload)
+    });
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!data) return { ok: false, message: "서버가 응답하지 않았어요. 잠시 후 다시 시도해 주세요." };
+    return data;
+  }
+
+  // ---------- 불러오기 ----------
+  async function dsLoad(force) {
+    if (!sb || !account.userId || !CFG.SUPABASE_URL) return;
+    if (ds.loading) return;
+    if (!force && ds.loaded && Date.now() - ds.lastLoadAt < 15000) return;
+    ds.loading = true;
+    try {
+      var both = await Promise.all([
+        sb.from("deepstation_reservations").select("id,schedule_id,rez_id,class_date,time_text,memo"),
+        sb.from("deepstation_pledges")
+          .select("id,rez_id,schedule_id,user_id,student_name,status,target_date,time_text,submitted_at,response_note")
+          .order("submitted_at", { ascending: false })
+          .limit(500)
+      ]);
+      if (!both[0].error) ds.reservations = both[0].data || [];
+      if (!both[1].error) {
+        ds.all = both[1].data || [];
+        ds.mine = ds.all.filter(function (r) { return r.user_id === account.userId; });
+      }
+      ds.loaded = true;
+      ds.lastLoadAt = Date.now();
+    } catch (e) {
+      console.warn("[SFD] 딥스 서약 정보를 불러오지 못했어요", e);
+    } finally {
+      ds.loading = false;
+    }
+  }
+
+  function dsReset() {
+    ds.reservations = [];
+    ds.all = [];
+    ds.mine = [];
+    ds.loaded = false;
+    ds.target = null;
+    ds.opened = {};
+  }
+
+  function dsReservationBySchedule(scheduleId) {
+    for (var i = 0; i < ds.reservations.length; i++) {
+      if (ds.reservations[i].schedule_id === scheduleId) return ds.reservations[i];
+    }
+    return null;
+  }
+
+  function dsScheduleOf(res) {
+    if (!res) return null;
+    var hit = state.schedules.filter(function (x) { return x.id === res.schedule_id; })[0];
+    if (hit) return hit;
+    var start = String(res.time_text || "").slice(0, 5);
+    return state.schedules.filter(function (x) {
+      return x.class_date === res.class_date && String(x.start_time || "").slice(0, 5) === start;
+    })[0] || null;
+  }
+
+  function dsMyNameKeys() {
+    var out = [];
+    function add(n) { var k = nameKey(n || ""); if (k && out.indexOf(k) < 0) out.push(k); }
+    if (edu.course && edu.course.student_name) add(edu.course.student_name);
+    add(prefs.nickname);
+    return out;
+  }
+
+  function dsIAmIn(schedule) {
+    if (!schedule) return false;
+    if (myRegistration(schedule.id)) return true;
+    var mine = dsMyNameKeys();
+    if (!mine.length) return false;
+    var names = peopleInTitle(schedule.title).names;
+    for (var i = 0; i < names.length; i++) {
+      if (mine.indexOf(nameKey(names[i])) >= 0) return true;
+    }
+    return false;
+  }
+
+  function dsMyPledgeOf(rezId) {
+    var uid = myUserId();
+    if (!uid) return null;
+    for (var i = 0; i < ds.mine.length; i++) {
+      if (ds.mine[i].rez_id === rezId && ds.mine[i].user_id === uid) return ds.mine[i];
+    }
+    return null;
+  }
+
+  function dsIsDone(row) {
+    return !!row && (row.status === "submitted" || row.status === "unverified");
+  }
+
+  function dsSubmittedCount(rezId) {
+    return ds.all.filter(function (r) {
+      return r.rez_id === rezId && (r.status === "submitted" || r.status === "unverified");
+    }).length;
+  }
+
+  function dsPendingTargets() {
+    var today = todayKey();
+    var out = [];
+    ds.reservations.forEach(function (r) {
+      if (!r.class_date || r.class_date < today) return;
+      var s = dsScheduleOf(r);
+      if (!s || !dsIAmIn(s)) return;
+      if (dsIsDone(dsMyPledgeOf(r.rez_id))) return;
+      out.push({ res: r, schedule: s });
+    });
+    out.sort(function (a, b) {
+      return (a.res.class_date + " " + String(a.res.time_text || "")).localeCompare(b.res.class_date + " " + String(b.res.time_text || ""));
+    });
+    return out;
+  }
+
+  // 교육생 화면에서 자동으로 팝업을 띄운다 (한 번 실행에 한 번, 같은 예약은 다시 띄우지 않음)
+  function dsMaybePopup(force) {
+    if (!account.userId || !ds.loaded) return;
+    if (isAdminView()) return;   // 강사 화면에서는 띄우지 않는다 (미리보기에서는 띄운다)
+    if (ds.target) return;
+    var list = dsPendingTargets();
+    if (!list.length) return;
+    var t = list[0];
+    if (!force && ds.opened[t.res.rez_id]) return;
+    ds.opened[t.res.rez_id] = 1;
+    dsOpenPledge(t);
+  }
+
+  // ---------- 일정 카드에 붙는 줄 ----------
+  function dsCardHtml(s) {
+    var res = dsReservationBySchedule(s.id);
+    if (!res) {
+      if (!state.isAdmin) return "";
+      if (String(s.location || "").indexOf("딥스") < 0) return "";
+      return '<div class="pl-line">'
+        + '<span class="pl-line-label">딥스 서약</span>'
+        + '<button type="button" class="pl-link-btn" data-act="ds-link" data-id="' + esc(s.id) + '">예약번호 연결</button>'
+        + '</div>';
+    }
+    if (state.isAdmin) {
+      var n = dsSubmittedCount(res.rez_id);
+      return '<div class="pl-line is-admin">'
+        + '<span class="pl-line-label">딥스 서약</span>'
+        + '<b class="pl-rez">' + esc(res.rez_id) + '</b>'
+        + '<span class="pl-cnt">제출 ' + n + '명</span>'
+        + '<button type="button" class="pl-link-btn" data-act="ds-status" data-id="' + esc(s.id) + '">현황</button>'
+        + '</div>';
+    }
+    if (!dsIAmIn(s)) return "";
+    var mine = dsMyPledgeOf(res.rez_id);
+    if (dsIsDone(mine)) {
+      return '<div class="pl-line is-done">'
+        + '<span class="pl-line-label">딥스 서약</span>'
+        + '<span class="pl-done">서약서 제출 완료</span>'
+        + '</div>';
+    }
+    return '<div class="pl-line is-todo">'
+      + '<span class="pl-line-label">딥스 서약</span>'
+      + '<span class="pl-todo">이용 전 서약서를 작성해 주세요</span>'
+      + '<button type="button" class="pl-link-btn" data-act="ds-write" data-id="' + esc(s.id) + '">작성하기</button>'
+      + '</div>';
+  }
+
+  // ---------- 작성 화면 ----------
+  var pledgeScreenEl = $("#pledgeScreen");
+  var pledgeBodyEl = $("#pledgeBody");
+  var pledgeFootEl = $("#pledgeFoot");
+  var pledgeSubEl = $("#pledgeSub");
+  var pledgeStateEl = $("#pledgeState");
+
+  function dsRuleList(items) {
+    return '<ul class="pl-rules">' + items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+  }
+
+  function dsPledgePageUrl(rezId) {
+    return "https://deepstation.kr/p/" + String(rezId || "").replace(/^R/, "") + "/u";
+  }
+
+  function dsStoredProfile() {
+    var raw = lsGet(DS_PROFILE_KEY, null);
+    return raw && typeof raw === "object" ? raw : {};
+  }
+
+  function dsPrefill() {
+    var stored = dsStoredProfile();
+    var name = "";
+    if (edu.course && edu.course.student_name) name = String(edu.course.student_name);
+    if (!name) name = String(prefs.nickname || "");
+    var birth = String(stored.birth || "");
+    if (!birth) {
+      var med = (edu.docs || []).filter(function (d) { return d && d.doc_type === "medical"; })[0];
+      if (med && med.payload && med.payload.birth) birth = String(med.payload.birth);
+    }
+    if (!birth) birth = String(lsGet("sfd.docBirth", "") || "");
+    var level = stored.license_level || (edu.course && edu.course.level) || "";
+    return {
+      name: name,
+      hp: String(stored.hp || ""),
+      birth: birth,
+      sex: String(stored.sex || ""),
+      license_level: String(level || ""),
+      buddy_name: "김병선",
+      protector: ""
+    };
+  }
+
+  function dsSexOptions(sel) {
+    return ["남", "여", "기타"].map(function (v) {
+      return '<option value="' + v + '"' + (v === sel ? " selected" : "") + ">" + v + "</option>";
+    }).join("");
+  }
+
+  function dsOpenPledge(target) {
+    if (!target || !target.res || !pledgeScreenEl) return;
+    ds.target = target;
+    var res = target.res;
+    var f = dsPrefill();
+    var when = (res.class_date ? longDate(res.class_date) : "") + (res.time_text ? " · " + res.time_text : "");
+
+    pledgeSubEl.textContent = when || "이용 일정";
+    pledgeStateEl.textContent = "작성 전";
+    pledgeStateEl.className = "doc-top-state";
+
+    pledgeBodyEl.innerHTML =
+      '<div class="pl-hero">'
+      + '<b>딥스테이션 이용규정서약서</b>'
+      + '<p>이용 전에 아래 규정을 확인하고 서명해 주세요. 제출하면 딥스테이션에 바로 접수됩니다.</p>'
+      + '<span class="pl-chip">예약번호 ' + esc(res.rez_id) + '</span>'
+      + '</div>'
+
+      + '<details class="pl-sec" open>'
+      + '<summary>기본 이용규정 <span class="pl-hint">눌러서 접기·펼치기</span></summary>'
+      + dsRuleList(DS_RULES_BASIC)
+      + '</details>'
+
+      + '<details class="pl-sec">'
+      + '<summary>다이빙 규정 <span class="pl-hint">눌러서 보기</span></summary>'
+      + dsRuleList(DS_RULES_DIVE)
+      + '</details>'
+
+      + '<details class="pl-sec">'
+      + '<summary>노핀(CNF) 서약서 · 책임면제 동의서 <span class="pl-hint">눌러서 보기</span></summary>'
+      + '<p class="pl-cnf">' + esc(DS_CNF_NOTE) + '</p>'
+      + '</details>'
+
+      + '<a class="pl-origin" href="' + esc(dsPledgePageUrl(res.rez_id)) + '" target="_blank" rel="noopener">딥스테이션 원문 서약서 보기</a>'
+
+      + '<div class="pl-form">'
+      + '<div class="pl-row"><span class="pl-label">건강 내력</span>'
+      + '<div class="pl-choices">'
+      + '<label class="pl-radio"><input type="radio" name="dsHealth" value="no" checked> 없음</label>'
+      + '<label class="pl-radio"><input type="radio" name="dsHealth" value="etc"> 기타 병력</label>'
+      + '</div></div>'
+      + '<div class="pl-row pl-etc" id="dsHealthEtcRow" hidden><span class="pl-label">기타 병력 내용</span>'
+      + '<input id="dsHealthEtc" type="text" maxlength="200" placeholder="예: 천식, 고혈압 등"></div>'
+
+      + '<div class="pl-row"><span class="pl-label">노핀(CNF) 서약</span>'
+      + '<div class="pl-choices">'
+      + '<label class="pl-radio"><input type="radio" name="dsCnf" value="no" checked> 동의 안함</label>'
+      + '<label class="pl-radio"><input type="radio" name="dsCnf" value="yes"> 동의함</label>'
+      + '</div></div>'
+
+      + '<div class="pl-row"><span class="pl-label">담당강사 · 버디</span>'
+      + '<input id="dsBuddy" type="text" maxlength="20" value="' + esc(f.buddy_name) + '"></div>'
+
+      + '<div class="pl-row"><span class="pl-label">이용일</span>'
+      + '<input id="dsDate" type="text" value="' + esc(res.class_date || "") + '" readonly></div>'
+      + '<div class="pl-row"><span class="pl-label">이용시간</span>'
+      + '<input id="dsTime" type="text" value="' + esc(res.time_text || "") + '" readonly></div>'
+
+      + '<div class="pl-row"><span class="pl-label">이름</span>'
+      + '<input id="dsName" type="text" maxlength="30" autocomplete="name" value="' + esc(f.name) + '"></div>'
+      + '<div class="pl-row"><span class="pl-label">휴대폰번호</span>'
+      + '<input id="dsHp" type="tel" maxlength="24" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="' + esc(f.hp) + '"></div>'
+      + '<div class="pl-row"><span class="pl-label">생년월일</span>'
+      + '<input id="dsBirth" type="text" maxlength="20" inputmode="numeric" placeholder="1991-10-05" value="' + esc(f.birth) + '"></div>'
+      + '<div class="pl-row"><span class="pl-label">성별</span>'
+      + '<select id="dsSex"><option value="">선택</option>' + dsSexOptions(f.sex) + '</select></div>'
+      + '<div class="pl-row"><span class="pl-label">라이선스 레벨</span>'
+      + '<input id="dsLevel" type="text" maxlength="20" placeholder="예: AIDA3" value="' + esc(f.license_level) + '"></div>'
+      + '<div class="pl-row"><span class="pl-label">보호자 <span class="pl-sub">(만18세 미만)</span></span>'
+      + '<input id="dsProtector" type="text" maxlength="60" placeholder="이름/생년월일 (성인이면 비워 두세요)" value="' + esc(f.protector) + '"></div>'
+
+      + '<div class="pl-sign">'
+      + '<div class="pl-sign-head"><span>서명</span><button type="button" class="pl-clear" id="dsPadClear">다시 쓰기</button></div>'
+      + '<div class="pl-pad-wrap"><canvas id="dsPad" aria-label="손으로 서명하는 칸"></canvas>'
+      + '<span class="pl-pad-hint" id="dsPadHint">손가락으로 서명해 주세요</span></div>'
+      + '</div>'
+      + '</div>';
+
+    pledgeFootEl.innerHTML =
+      '<button type="button" class="btn-ghost" id="dsLater">나중에</button>'
+      + '<button type="button" class="btn-primary" id="dsSubmit">딥스테이션에 바로 제출</button>';
+
+    pledgeScreenEl.hidden = false;
+    pledgeScreenEl.scrollTop = 0;
+    pledgeBodyEl.scrollTop = 0;
+
+    var padCanvas = $("#dsPad");
+    dsPadInit(padCanvas);
+
+    $$('input[name="dsHealth"]').forEach(function (el) {
+      el.addEventListener("change", function () {
+        var row = $("#dsHealthEtcRow");
+        if (row) row.hidden = ($$('input[name="dsHealth"]').filter(function (x) { return x.checked; })[0] || {}).value !== "etc";
+        if (row && !row.hidden) { var etc = $("#dsHealthEtc"); if (etc) etc.focus(); }
+      });
+    });
+    var laterBtn = $("#dsLater");
+    if (laterBtn) laterBtn.addEventListener("click", function () {
+      dsClosePledge();
+      toast("나중에 수업일정에서 다시 작성할 수 있어요.");
+    });
+    var clearBtn = $("#dsPadClear");
+    if (clearBtn) clearBtn.addEventListener("click", function () { dsPadClear(padCanvas); });
+    var submitBtn = $("#dsSubmit");
+    if (submitBtn) submitBtn.addEventListener("click", dsSubmit);
+
+    // 긴 글을 읽는 화면 — 배경 스크롤을 잠근다
+    document.body.classList.add("is-locked");
+  }
+
+  function dsClosePledge() {
+    if (!pledgeScreenEl) return;
+    pledgeScreenEl.hidden = true;
+    document.body.classList.remove("is-locked");
+    ds.target = null;
+    if (ds.pad) { ds.pad = null; }
+  }
+
+  // ---------- 서명 패드 ----------
+  function dsPadInit(canvas) {
+    if (!canvas) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.round(rect.width || 300);
+    var h = Math.round(rect.height || 150);
+    if (w < 40 || h < 40) { setTimeout(function () { dsPadInit(canvas); }, 90); return; }
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#101318";
+    ctx.lineWidth = 2.6;
+    canvas.dataset.ink = "0";
+    ds.pad = { canvas: canvas, ctx: ctx, w: w, h: h };
+
+    var drawing = false;
+    var last = null;
+    function point(ev) {
+      var r = canvas.getBoundingClientRect();
+      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    }
+    canvas.addEventListener("pointerdown", function (ev) {
+      ev.preventDefault();
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      drawing = true;
+      last = point(ev);
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 1.3, 0, Math.PI * 2);
+      ctx.fillStyle = "#101318";
+      ctx.fill();
+      canvas.dataset.ink = "1";
+      var hint = $("#dsPadHint");
+      if (hint) hint.hidden = true;
+    });
+    canvas.addEventListener("pointermove", function (ev) {
+      if (!drawing) return;
+      ev.preventDefault();
+      var p = point(ev);
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      last = p;
+    });
+    function stop() { drawing = false; last = null; }
+    canvas.addEventListener("pointerup", stop);
+    canvas.addEventListener("pointercancel", stop);
+    canvas.addEventListener("pointerleave", stop);
+    // 서명 칸 안에서 화면이 스크롤되지 않도록
+    canvas.addEventListener("touchstart", function (ev) { ev.preventDefault(); }, { passive: false });
+    canvas.addEventListener("touchmove", function (ev) { ev.preventDefault(); }, { passive: false });
+  }
+
+  function dsPadClear(canvas) {
+    if (!ds.pad || !ds.pad.ctx) return;
+    var pad = ds.pad;
+    pad.ctx.fillStyle = "#ffffff";
+    pad.ctx.fillRect(0, 0, pad.w, pad.h);
+    canvas.dataset.ink = "0";
+    var hint = $("#dsPadHint");
+    if (hint) hint.hidden = false;
+  }
+
+  function dsPadData() {
+    if (!ds.pad || !ds.pad.canvas) return "";
+    if (ds.pad.canvas.dataset.ink !== "1") return "";
+    try { return ds.pad.canvas.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+
+  // ---------- 제출 ----------
+  async function dsSubmit() {
+    if (!ds.target || ds.busy) return;
+    var res = ds.target.res;
+    var btn = $("#dsSubmit");
+    function val(id) { var el = $(id); return el ? String(el.value || "").trim() : ""; }
+
+    var name = val("#dsName");
+    var hp = val("#dsHp");
+    var birth = val("#dsBirth");
+    var sex = val("#dsSex");
+    var level = val("#dsLevel");
+    var buddy = val("#dsBuddy") || "김병선";
+    var protector = val("#dsProtector");
+    var health = ($$('input[name="dsHealth"]').filter(function (x) { return x.checked; })[0] || {}).value || "no";
+    var healthEtc = val("#dsHealthEtc");
+    var cnf = ($$('input[name="dsCnf"]').filter(function (x) { return x.checked; })[0] || {}).value || "no";
+    var sign = dsPadData();
+
+    if (!name) { toast("이름을 입력해 주세요."); return; }
+    if (!/^[0-9+\-\s()]{7,24}$/.test(hp)) { toast("휴대폰 번호를 숫자로 입력해 주세요."); return; }
+    if (!birth) { toast("생년월일을 입력해 주세요."); return; }
+    if (!sex) { toast("성별을 골라 주세요."); return; }
+    if (!level) { toast("라이선스 레벨을 입력해 주세요."); return; }
+    if (health === "etc" && !healthEtc) { toast("기타 병력 내용을 적어 주세요."); return; }
+    if (!sign) { toast("서명을 해 주세요."); return; }
+    if (!window.confirm("딥스테이션에 이 서약서를 제출할까요?")) return;
+
+    ds.busy = true;
+    if (btn) { btn.disabled = true; btn.textContent = "딥스테이션에 제출 중…"; }
+    if (pledgeStateEl) { pledgeStateEl.textContent = "제출 중"; }
+
+    try {
+      var out = await dsCall({
+        action: "submit",
+        rez_id: res.rez_id,
+        name: name,
+        hp: hp,
+        birth: birth,
+        sex: sex,
+        license_level: level,
+        buddy_name: buddy,
+        protector: protector,
+        health_history: health,
+        health_etc: healthEtc,
+        cnf_agree: cnf,
+        sign: sign
+      });
+      if (out && out.ok) {
+        lsSet(DS_PROFILE_KEY, { name: name, hp: hp, birth: birth, sex: sex, license_level: level });
+        var row = {
+          rez_id: res.rez_id,
+          schedule_id: res.schedule_id,
+          user_id: myUserId(),
+          student_name: name,
+          status: out.status || "submitted",
+          target_date: out.target_date || res.class_date,
+          time_text: out.time || res.time_text,
+          submitted_at: new Date().toISOString(),
+          response_note: out.detail && out.detail.note ? out.detail.note : ""
+        };
+        ds.mine = ds.mine.filter(function (r) { return r.rez_id !== res.rez_id; }).concat([row]);
+        if (pledgeStateEl) { pledgeStateEl.textContent = "제출 완료"; pledgeStateEl.className = "doc-top-state is-done"; }
+        dsClosePledge();
+        toast(out.message || "딥스테이션에 제출 완료했어요.");
+        refreshScheduleViews();
+        dsLoad(true).catch(function () {});
+      } else {
+        var msg = (out && out.message) || "제출하지 못했어요. 잠시 후 다시 시도해 주세요.";
+        if (out && out.code === "not_linked") msg = "앱에 연결되지 않은 예약이에요. 강사에게 예약번호 연결을 요청해 주세요.";
+        toast(msg);
+        if (pledgeStateEl) { pledgeStateEl.textContent = "제출 실패"; pledgeStateEl.className = "doc-top-state"; }
+      }
+    } catch (e) {
+      toast("제출하지 못했어요: " + (e && e.message ? e.message : "오류"));
+      if (pledgeStateEl) { pledgeStateEl.textContent = "제출 실패"; pledgeStateEl.className = "doc-top-state"; }
+    } finally {
+      ds.busy = false;
+      if (btn && !pledgeScreenEl.hidden) { btn.disabled = false; btn.textContent = "딥스테이션에 바로 제출"; }
+    }
+  }
+
+  // ---------- 강사: 연결 · 현황 ----------
+  function dsOpenLinkSheet(schedule) {
+    if (!schedule) return;
+    var cur = dsReservationBySchedule(schedule.id);
+    openSheet("딥스 예약번호 연결",
+      '<p class="sheet-text"><b>' + esc(schedule.title) + '</b><br>'
+      + esc(shortDate(schedule.class_date)) + ' 일정에 딥스테이션 예약번호를 연결하면, 이 수업 교육생에게 서약서가 자동으로 뜹니다.</p>'
+      + '<div class="form-row"><label for="dsRezInput">예약번호</label>'
+      + '<input id="dsRezInput" type="text" maxlength="24" placeholder="R2026121716391147" value="' + esc(cur ? cur.rez_id : "") + '" autocomplete="off"></div>'
+      + '<p class="sheet-note">딥스테이션 예약확정 문자·마이페이지에 있는 R로 시작하는 번호입니다.</p>'
+      + '<div class="form-actions"><button type="button" class="btn-primary" id="dsLinkBtn" style="flex:1">연결하기</button></div>'
+    );
+    var input = $("#dsRezInput");
+    var btn = $("#dsLinkBtn");
+    async function go() {
+      var rez = String(input.value || "").trim().toUpperCase().replace(/\s/g, "");
+      if (!DS_REZ_RE.test(rez)) { toast("예약번호는 R로 시작하는 숫자예요. (예: R2026121716391147)"); return; }
+      btn.disabled = true;
+      btn.textContent = "딥스테이션에서 확인 중…";
+      try {
+        var out = await dsCall({ action: "link", schedule_id: schedule.id, rez_id: rez });
+        if (out && out.ok) {
+          closeSheet();
+          await dsLoad(true);
+          refreshScheduleViews();
+          toast(out.message || "예약번호를 연결했어요.");
+        } else {
+          toast((out && out.message) || "연결하지 못했어요.");
+        }
+      } catch (e) {
+        toast("연결하지 못했어요: " + (e && e.message ? e.message : "오류"));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "연결하기";
+      }
+    }
+    if (btn) btn.addEventListener("click", go);
+    if (input) {
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); go(); }
+      });
+      setTimeout(function () { input.focus(); }, 420);
+    }
+  }
+
+  function dsOpenStatusSheet(schedule) {
+    if (!schedule) return;
+    var res = dsReservationBySchedule(schedule.id);
+    if (!res) { dsOpenLinkSheet(schedule); return; }
+    var people = headcountOf(schedule).list;
+    var rows = ds.all.filter(function (r) { return r.rez_id === res.rez_id; });
+    function pledgeOf(name) {
+      var k = nameKey(name);
+      for (var i = 0; i < rows.length; i++) {
+        if (nameKey(rows[i].student_name) === k) return rows[i];
+      }
+      return null;
+    }
+    var listHtml = people.length
+      ? people.map(function (p) {
+        var row = pledgeOf(p.name);
+        var done = dsIsDone(row);
+        var when = row && row.submitted_at ? shortTimeLabel(row.submitted_at) : "";
+        return '<li class="pl-st-item' + (done ? " is-done" : "") + '">'
+          + '<span class="pl-st-name">' + esc(p.name) + '</span>'
+          + '<span class="pl-st-state">' + (done ? "제출 완료" + (when ? " · " + esc(when) : "") : (row && row.status === "failed" ? "제출 실패" : "미제출")) + '</span>'
+          + '</li>';
+      }).join("")
+      : '<li class="pl-st-item"><span class="pl-st-name">일정에 적힌 교육생이 없어요</span></li>';
+
+    openSheet("딥스 서약 현황",
+      '<p class="sheet-text"><b>' + esc(schedule.title) + '</b><br>'
+      + esc(shortDate(schedule.class_date)) + (res.time_text ? " · " + esc(res.time_text) : '') + '<br>'
+      + '예약번호 <b>' + esc(res.rez_id) + '</b></p>'
+      + '<ul class="pl-st-list">' + listHtml + '</ul>'
+      + '<div class="form-actions">'
+      + '<button type="button" class="btn-ghost" id="dsUnlinkBtn" style="flex:1">연결 해제</button>'
+      + '<button type="button" class="btn-primary" id="dsRelinkBtn" style="flex:1">번호 다시 입력</button>'
+      + '</div>'
+    );
+    var unlinkBtn = $("#dsUnlinkBtn");
+    if (unlinkBtn) unlinkBtn.addEventListener("click", async function () {
+      if (!window.confirm("이 일정에서 딥스 예약번호 연결을 해제할까요?\n제출된 서약서 기록은 그대로 남습니다.")) return;
+      unlinkBtn.disabled = true;
+      try {
+        var out = await dsCall({ action: "unlink", id: res.id });
+        if (out && out.ok) {
+          closeSheet();
+          await dsLoad(true);
+          refreshScheduleViews();
+          toast("연결을 해제했어요.");
+        } else {
+          toast((out && out.message) || "해제하지 못했어요.");
+        }
+      } catch (e) {
+        toast("해제하지 못했어요: " + (e && e.message ? e.message : "오류"));
+      } finally {
+        unlinkBtn.disabled = false;
+      }
+    });
+    var relinkBtn = $("#dsRelinkBtn");
+    if (relinkBtn) relinkBtn.addEventListener("click", function () { dsOpenLinkSheet(schedule); });
+  }
+
+  function shortTimeLabel(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    } catch (e) { return ""; }
+  }
+
   // ---------- 탭 ----------
   function setTab(name) {
     if (["home", "breath", "schedule", "edu", "buddy"].indexOf(name) < 0) name = "home";
@@ -7586,6 +8268,10 @@
       } else {
         refreshScheduleViews();
       }
+    }
+    if (name === "schedule" || name === "edu") {
+      // 딥스 서약서 팝업 — 수업일정·교육 탭에 들어올 때 한 번 확인한다 (v1.8.7)
+      dsLoad(false).then(function () { if (state.tab === name) dsMaybePopup(); }).catch(function () {});
     }
     if (name === "edu") {
       renderEducation();
@@ -8711,6 +9397,16 @@
           startCancel(item, btn.getAttribute("data-user"), btn.getAttribute("data-name"));
           return;
         }
+        if (act === "ds-link") { dsOpenLinkSheet(item); return; }
+        if (act === "ds-status") { dsOpenStatusSheet(item); return; }
+        if (act === "ds-write") {
+          var dsRes = dsReservationBySchedule(item.id);
+          if (dsRes) {
+            ds.opened[dsRes.rez_id] = 1;
+            dsOpenPledge({ res: dsRes, schedule: item });
+          }
+          return;
+        }
         if (act === "del") {
           if (!window.confirm("'" + item.title + "' 수업을 삭제할까요?")) return;
           try {
@@ -9120,6 +9816,8 @@
 
     // 공용 시트
     $("#sheetClose").addEventListener("click", closeSheet);
+    var pledgeCloseBtn = $("#pledgeCloseBtn");
+    if (pledgeCloseBtn) pledgeCloseBtn.addEventListener("click", dsClosePledge);
     backdropEl.addEventListener("click", closeSheet);
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
