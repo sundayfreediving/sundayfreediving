@@ -7771,6 +7771,10 @@
     if (!account.userId || !ds.loaded) return;
     if (isAdminView()) return;   // 강사 화면에서는 띄우지 않는다 (미리보기에서는 띄운다)
     if (ds.target) return;
+    // 다른 화면을 쓰는 중이면 가로막지 않는다 — 시트·AIDA 서류·다른 전체 화면
+    if (sheetEl && !sheetEl.hidden) return;
+    if ($("#docScreen") && !$("#docScreen").hidden) return;
+    if (pledgeScreenEl && !pledgeScreenEl.hidden) return;
     var list = dsPendingTargets();
     if (!list.length) return;
     var t = list[0];
