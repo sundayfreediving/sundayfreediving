@@ -1484,6 +1484,455 @@
     }, 380);
   }
 
+  // =========================================================
+  //  단톡방 (v1.8.9) — 전체 단톡방 + 세션별 임시 단톡방
+  //   · 전체 : chat_rooms.room_type = 'global' (로그인한 교육생·강사 모두)
+  //   · 세션 : 일정마다 1개 — ensure_session_chat_room(schedule_id) 로 자동 생성
+  //   · closes_at 을 지나면 읽기 전용(입력창 비활성화 + DB RLS 도 쓰기 차단)
+  //   · iOS Safari PWA 키보드 : Visual Viewport API 로 화면 높이·위치를 맞춘다
+  // =========================================================
+  var chatScreenEl = $("#chatScreen");
+  var chatScrollEl = $("#chatScroll");
+  var chatListEl = $("#chatList");
+  var chatEmptyEl = $("#chatEmpty");
+  var chatTitleEl = $("#chatTitle");
+  var chatSubEl = $("#chatSub");
+  var chatStateEl = $("#chatState");
+  var chatFormEl = $("#chatForm");
+  var chatInputEl = $("#chatInput");
+  var chatSendBtnEl = $("#chatSendBtn");
+  var chatReadonlyEl = $("#chatReadonly");
+  var chatCloseBtn = $("#chatCloseBtn");
+
+  var chat = {
+    open: false,
+    room: null,
+    messages: [],
+    ids: {},
+    channel: null,
+    pollTimer: null,
+    closeTimer: null,
+    sending: false,
+    waiting: false,
+    lastId: 0,
+    vvBound: false
+  };
+
+  function chatIsClosed(room) {
+    if (!room) return true;
+    if (room.room_type !== "session") return false;
+    if (!room.closes_at) return false;
+    var t = new Date(room.closes_at).getTime();
+    return !isNaN(t) && t <= Date.now();
+  }
+
+  // 일정 카드에서 '읽기 전용' 배지를 미리 보여 주기 위한 계산 —
+  //  DB(ensure_session_chat_room) 와 같은 규칙: end_time 이 있으면 +30분, 없으면 start_time + 4시간 (KST)
+  function sessionClosesAt(s) {
+    if (!s || !s.class_date) return null;
+    var parts = String(s.class_date).split("-");
+    if (parts.length !== 3) return null;
+    var hasEnd = !!(s.end_time && String(s.end_time).trim());
+    var t = hasEnd ? String(s.end_time).trim() : String(s.start_time || "23:59").trim();
+    var hm = t.split(":");
+    var h = parseInt(hm[0], 10), m = parseInt(hm[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    // 기기 시간대와 상관없이 한국 시간(KST, UTC+9) 기준으로 계산
+    var ms = Date.UTC(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), h, m, 0, 0) - 9 * 3600 * 1000;
+    ms += (hasEnd ? 30 : 240) * 60 * 1000;
+    return new Date(ms);
+  }
+
+  function sessionChatHtml(s) {
+    var closes = sessionClosesAt(s);
+    var closed = !!(closes && closes.getTime() <= Date.now());
+    return '<div class="event-chat-row">'
+      + '<button type="button" class="session-chat-btn' + (closed ? " is-closed" : "") + '" data-act="chat" data-id="' + esc(s.id) + '">'
+      + '<span class="sc-icon" aria-hidden="true">💬</span>'
+      + '<span class="sc-label">세션 단톡</span>'
+      + (closed ? '<span class="sc-badge">읽기 전용</span>' : '')
+      + '</button>'
+      + '</div>';
+  }
+
+  function chatFmtTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function chatFmtDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + WEEK[d.getDay()] + "요일";
+  }
+
+  function chatFmtWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function chatMyName() {
+    return String(prefs.nickname || "").trim();
+  }
+
+  function chatUpdateChrome() {
+    var room = chat.room;
+    if (!room) return;
+    chatTitleEl.textContent = room.title || "단톡방";
+    if (room.room_type === "global") {
+      chatSubEl.textContent = "교육생 · 강사 모두 함께하는 전체 단톡방";
+    } else {
+      var bits = [];
+      if (room.session_date) bits.push(longDate(room.session_date));
+      if (room.time_text) bits.push(room.time_text);
+      if (room.location) bits.push(room.location);
+      chatSubEl.textContent = bits.join(" · ");
+    }
+    var closed = chatIsClosed(room);
+    if (closed) {
+      chatStateEl.textContent = "읽기 전용";
+      chatStateEl.className = "doc-top-state is-closed";
+    } else if (room.room_type === "session") {
+      chatStateEl.textContent = "진행 중";
+      chatStateEl.className = "doc-top-state is-open";
+    } else {
+      chatStateEl.textContent = "전체 단톡";
+      chatStateEl.className = "doc-top-state is-open";
+    }
+    if (closed) {
+      if (chatFormEl) chatFormEl.hidden = true;
+      if (chatReadonlyEl) {
+        chatReadonlyEl.hidden = false;
+        chatReadonlyEl.textContent = "🔒 종료된 세션이에요 · 지금은 읽기만 할 수 있어요"
+          + (room.closes_at ? " (" + chatFmtWhen(room.closes_at) + " 종료)" : "");
+      }
+    } else {
+      if (chatFormEl) chatFormEl.hidden = false;
+      if (chatReadonlyEl) chatReadonlyEl.hidden = true;
+    }
+  }
+
+  function chatRowHtml(m) {
+    var mine = !!(m.user_id && account.userId && String(m.user_id) === String(account.userId));
+    var name = esc(m.sender_name || "익명");
+    var adminBadge = m.is_admin ? '<span class="chat-admin-badge">강사</span>' : "";
+    var delBtn = state.isAdmin
+      ? '<button type="button" class="chat-del-btn" data-chat-del="' + esc(String(m.id)) + '" aria-label="메시지 삭제">×</button>'
+      : "";
+    return '<div class="chat-row' + (mine ? " is-mine" : "") + '" data-msg-id="' + esc(String(m.id)) + '">'
+      + '<div class="chat-item">'
+      + '<div class="chat-meta">'
+      + (mine ? "" : '<b class="chat-name">' + name + '</b>' + adminBadge)
+      + (mine ? adminBadge : "")
+      + '<span class="chat-time">' + esc(chatFmtTime(m.created_at)) + '</span>'
+      + delBtn
+      + '</div>'
+      + '<div class="chat-bubble">' + esc(m.body) + '</div>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function renderChatMessages() {
+    if (!chatListEl) return;
+    var list = chat.messages.slice().sort(function (a, b) {
+      var ta = new Date(a.created_at).getTime() || 0;
+      var tb = new Date(b.created_at).getTime() || 0;
+      if (ta !== tb) return ta - tb;
+      return Number(a.id) - Number(b.id);
+    });
+    var html = "";
+    var lastDay = "";
+    list.forEach(function (m) {
+      var d = new Date(m.created_at);
+      var day = isNaN(d.getTime()) ? "" : (d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()));
+      if (day && day !== lastDay) {
+        html += '<div class="chat-day"><span>' + esc(chatFmtDate(m.created_at)) + '</span></div>';
+        lastDay = day;
+      }
+      html += chatRowHtml(m);
+    });
+    chatListEl.innerHTML = html;
+    if (chatEmptyEl) chatEmptyEl.hidden = list.length > 0;
+  }
+
+  function chatScrollBottom() {
+    if (!chatScrollEl) return;
+    requestAnimationFrame(function () {
+      try { chatScrollEl.scrollTop = chatScrollEl.scrollHeight; } catch (e) {}
+    });
+  }
+
+  function chatAddMessage(m, opts) {
+    if (!m || m.id === undefined || m.id === null) return;
+    var key = String(m.id);
+    if (chat.ids[key]) return;
+    chat.ids[key] = true;
+    chat.messages.push(m);
+    var n = Number(m.id);
+    if (!isNaN(n) && n > chat.lastId) chat.lastId = n;
+    renderChatMessages();
+    if (!opts || opts.scroll !== false) chatScrollBottom();
+  }
+
+  function chatRemoveLocal(id) {
+    var key = String(id);
+    if (!chat.ids[key]) return;
+    delete chat.ids[key];
+    chat.messages = chat.messages.filter(function (m) { return String(m.id) !== key; });
+    renderChatMessages();
+  }
+
+  async function chatLoad(roomId) {
+    var res = await sb.from("chat_messages")
+      .select("id,room_id,user_id,sender_name,is_admin,body,created_at")
+      .eq("room_id", roomId)
+      .order("id", { ascending: false })
+      .limit(200);
+    if (res.error) throw res.error;
+    var rows = (res.data || []).slice().reverse();
+    chat.messages = [];
+    chat.ids = {};
+    chat.lastId = 0;
+    rows.forEach(function (m) {
+      chat.ids[String(m.id)] = true;
+      chat.messages.push(m);
+      var n = Number(m.id);
+      if (!isNaN(n) && n > chat.lastId) chat.lastId = n;
+    });
+    renderChatMessages();
+    chatScrollBottom();
+  }
+
+  // 실시간 채널이 끊겼을 때를 대비한 가벼운 보충 조회 (5초)
+  async function chatPollOnce() {
+    if (!chat.open || !chat.room || !sb) return;
+    try {
+      var res = await sb.from("chat_messages")
+        .select("id,room_id,user_id,sender_name,is_admin,body,created_at")
+        .eq("room_id", chat.room.id)
+        .gt("id", chat.lastId)
+        .order("id", { ascending: true })
+        .limit(100);
+      if (res.error || !res.data || !res.data.length) return;
+      var added = 0;
+      res.data.forEach(function (m) {
+        var before = chat.messages.length;
+        chatAddMessage(m, { scroll: false });
+        if (chat.messages.length > before) added++;
+      });
+      if (added) chatScrollBottom();
+    } catch (e) { /* ignore */ }
+  }
+
+  function chatUnsubscribe() {
+    if (chat.channel && sb) {
+      try { sb.removeChannel(chat.channel); } catch (e) { /* ignore */ }
+    }
+    chat.channel = null;
+  }
+
+  function chatSubscribe(roomId) {
+    chatUnsubscribe();
+    if (!sb || !sb.channel) return;
+    try {
+      chat.channel = sb.channel("sfd-chat-" + roomId)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: "room_id=eq." + roomId }, function (payload) {
+          if (payload && payload.new && String(payload.new.room_id) === String(roomId)) {
+            chatAddMessage(payload.new);
+          }
+        })
+        .on("postgres_changes", { event: "DELETE", schema: "public", table: "chat_messages", filter: "room_id=eq." + roomId }, function (payload) {
+          var old = payload && payload.old ? payload.old : null;
+          if (old && old.id !== undefined && old.id !== null) chatRemoveLocal(old.id);
+          else if (chat.open && chat.room) chatLoad(chat.room.id).catch(function () {});
+        })
+        .subscribe(function (status) {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.warn("[SFD] 단톡 실시간 연결 상태:", status);
+          }
+        });
+    } catch (e) {
+      console.warn("[SFD] 단톡 실시간 연결 실패", e);
+    }
+  }
+
+  // iOS Safari PWA — 키보드가 올라오면 Visual Viewport 높이에 맞춰 전체 화면을 줄인다
+  function chatSyncViewport() {
+    if (!chatScreenEl || !chat.open) return;
+    var vv = window.visualViewport;
+    var h = vv ? Math.round(vv.height) : window.innerHeight;
+    var top = vv ? Math.round(vv.offsetTop) : 0;
+    chatScreenEl.style.height = h + "px";
+    chatScreenEl.style.top = Math.max(0, top) + "px";
+    chatScreenEl.style.bottom = "auto";
+    chatScrollBottom();
+  }
+
+  function chatBindViewport(on) {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    if (on && !chat.vvBound) {
+      vv.addEventListener("resize", chatSyncViewport);
+      vv.addEventListener("scroll", chatSyncViewport);
+      window.addEventListener("orientationchange", chatSyncViewport);
+      chat.vvBound = true;
+    } else if (!on && chat.vvBound) {
+      vv.removeEventListener("resize", chatSyncViewport);
+      vv.removeEventListener("scroll", chatSyncViewport);
+      window.removeEventListener("orientationchange", chatSyncViewport);
+      chat.vvBound = false;
+    }
+  }
+
+  function chatAutoGrow() {
+    if (!chatInputEl) return;
+    chatInputEl.style.height = "auto";
+    var h = Math.min(120, Math.max(24, chatInputEl.scrollHeight));
+    chatInputEl.style.height = h + "px";
+  }
+
+  async function openChatRoom(roomId) {
+    if (!roomId) { toast("단톡방을 열지 못했어요."); return; }
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    if (!account.userId) { toast("로그인하면 단톡방에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+
+    var res = await sb.from("chat_rooms").select("*").eq("id", roomId).single();
+    if (res.error || !res.data) {
+      console.error(res.error);
+      toast("단톡방에 들어갈 수 없어요: " + errText(res.error || "방을 찾지 못했어요"));
+      return;
+    }
+
+    chat.room = res.data;
+    chat.messages = [];
+    chat.ids = {};
+    chat.lastId = 0;
+    chat.open = true;
+    if (chatListEl) chatListEl.innerHTML = "";
+    if (chatEmptyEl) chatEmptyEl.hidden = true;
+    chatUpdateChrome();
+    chatScreenEl.hidden = false;
+    lockScroll();
+    chatBindViewport(true);
+    chatSyncViewport();
+
+    try {
+      await chatLoad(roomId);
+    } catch (err) {
+      console.error(err);
+      toast("메시지를 불러오지 못했어요: " + errText(err));
+    }
+    chatSubscribe(roomId);
+    clearInterval(chat.pollTimer);
+    chat.pollTimer = setInterval(chatPollOnce, 5000);
+    clearInterval(chat.closeTimer);
+    chat.closeTimer = setInterval(function () {
+      if (!chat.open || !chat.room) return;
+      chatUpdateChrome();
+    }, 30000);
+  }
+
+  async function openGlobalChat() {
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    if (!account.userId) { toast("로그인하면 전체 단톡방에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+    var res = await sb.rpc("ensure_global_chat_room");
+    if (res.error) {
+      console.error(res.error);
+      toast("전체 단톡방을 열지 못했어요: " + errText(res.error));
+      return;
+    }
+    await openChatRoom(res.data);
+  }
+
+  async function openSessionChat(schedule) {
+    if (!schedule) return;
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    if (!account.userId) { toast("로그인하면 세션 단톡에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+    var res = await sb.rpc("ensure_session_chat_room", { p_schedule_id: schedule.id });
+    if (res.error) {
+      console.error(res.error);
+      toast(errText(res.error));
+      return;
+    }
+    await openChatRoom(res.data);
+  }
+
+  function closeChat() {
+    if (!chat.open && (!chatScreenEl || chatScreenEl.hidden)) return;
+    chat.open = false;
+    chatUnsubscribe();
+    clearInterval(chat.pollTimer); chat.pollTimer = null;
+    clearInterval(chat.closeTimer); chat.closeTimer = null;
+    chatBindViewport(false);
+    if (chatScreenEl) {
+      chatScreenEl.hidden = true;
+      chatScreenEl.style.height = "";
+      chatScreenEl.style.top = "";
+      chatScreenEl.style.bottom = "";
+    }
+    unlockScroll();
+    chat.room = null;
+    chat.messages = [];
+    chat.ids = {};
+    chat.lastId = 0;
+  }
+
+  async function chatSend() {
+    if (!chat.open || !chat.room || chat.sending) return;
+    if (chatIsClosed(chat.room)) { chatUpdateChrome(); toast("종료된 세션은 읽기 전용이에요."); return; }
+    var text = String(chatInputEl && chatInputEl.value || "").trim();
+    if (!text) { toast("메시지를 입력해 주세요."); return; }
+    if (text.length > 500) text = text.slice(0, 500);
+
+    chat.sending = true;
+    if (chatSendBtnEl) chatSendBtnEl.disabled = true;
+    try {
+      var res = await sb.from("chat_messages").insert({
+        room_id: chat.room.id,
+        user_id: account.userId,
+        sender_name: chatMyName(),
+        body: text
+      }).select("id,room_id,user_id,sender_name,is_admin,body,created_at").single();
+      if (res.error) throw res.error;
+      if (chatInputEl) chatInputEl.value = "";
+      chatAutoGrow();
+      chatAddMessage(res.data);
+      chatScrollBottom();
+    } catch (err) {
+      console.error(err);
+      var msg = errText(err);
+      if (/row-level security|policy/i.test(msg)) {
+        // 종료된 세션 등 — 최신 방 상태를 다시 읽어 읽기 전용으로 바꾼다
+        try {
+          var rr = await sb.from("chat_rooms").select("*").eq("id", chat.room.id).single();
+          if (rr.data) { chat.room = rr.data; chatUpdateChrome(); }
+        } catch (e) {}
+        toast("지금은 메시지를 보낼 수 없어요. (종료된 세션은 읽기 전용)");
+      } else {
+        toast("메시지를 보내지 못했어요: " + msg);
+      }
+    } finally {
+      chat.sending = false;
+      if (chatSendBtnEl) chatSendBtnEl.disabled = false;
+    }
+  }
+
+  async function chatDeleteMessage(id) {
+    if (!state.isAdmin) return;
+    if (!window.confirm("이 메시지를 삭제할까요?")) return;
+    try {
+      var res = await sb.from("chat_messages").delete().eq("id", id);
+      if (res.error) throw res.error;
+      chatRemoveLocal(id);
+      toast("메시지를 삭제했어요.");
+    } catch (err) {
+      console.error(err);
+      toast("삭제하지 못했어요: " + errText(err));
+    }
+  }
+
   // ---------- 숨참기 : 테이블 ----------
   var pbValueEl = $("#pbValue");
   var pbInputEl = $("#pbInput");
@@ -2154,6 +2603,7 @@
         + '</div>'
         + dsCardHtml(s)
         + (notes ? '<p class="event-notes">' + esc(notes) + '</p>' : '')
+        + sessionChatHtml(s)
         + '<div class="event-signup">'
         + '<div class="reg-line"><span class="reg-count">' + esc(seat) + '</span>'
         + (namesHtml ? '<span class="reg-names">' + namesHtml + '</span>' : '')
@@ -8644,6 +9094,37 @@
       b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
     });
 
+    // 단톡방 (v1.8.9) — 전체 단톡방 진입 카드·버튼 / 세션 단톡 화면
+    var globalChatBtn = $("#globalChatBtn");
+    if (globalChatBtn) globalChatBtn.addEventListener("click", function () { openGlobalChat(); });
+    var schedGlobalChatBtn = $("#schedGlobalChatBtn");
+    if (schedGlobalChatBtn) schedGlobalChatBtn.addEventListener("click", function () { openGlobalChat(); });
+    if (chatCloseBtn) chatCloseBtn.addEventListener("click", closeChat);
+    if (chatFormEl) chatFormEl.addEventListener("submit", function (e) { e.preventDefault(); chatSend(); });
+    if (chatInputEl) {
+      chatInputEl.addEventListener("input", chatAutoGrow);
+      chatInputEl.addEventListener("keydown", function (e) {
+        // 데스크톱에서는 Enter 로 빠르게 전송 (모바일에서는 줄바꿈)
+        if (e.key === "Enter" && !e.shiftKey && !(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
+          e.preventDefault();
+          chatSend();
+        }
+      });
+      chatInputEl.addEventListener("focus", function () {
+        setTimeout(function () { chatSyncViewport(); chatScrollBottom(); }, 260);
+      });
+      chatInputEl.addEventListener("blur", function () {
+        setTimeout(chatSyncViewport, 260);
+      });
+    }
+    if (chatListEl) {
+      chatListEl.addEventListener("click", function (e) {
+        var delBtn = e.target.closest("[data-chat-del]");
+        if (!delBtn) return;
+        chatDeleteMessage(delBtn.getAttribute("data-chat-del"));
+      });
+    }
+
     // 홈 · 로그북
     var homeSeg = $("#homeSeg");
     var homePaneLogbook = $("#homePaneLogbook");
@@ -9513,6 +9994,7 @@
           }
           return;
         }
+        if (act === "chat") { openSessionChat(item); return; }
         if (act === "del") {
           if (!window.confirm("'" + item.title + "' 수업을 삭제할까요?")) return;
           try {
@@ -9927,6 +10409,7 @@
     backdropEl.addEventListener("click", closeSheet);
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
+        if (chat.open) { closeChat(); return; }
         if (!sheetEl.hidden) closeSheet();
       }
     });
