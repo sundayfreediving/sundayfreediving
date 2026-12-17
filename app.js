@@ -4140,6 +4140,8 @@
         // 받아온 데이터가 지난번 화면 그대로면 #eduBody 를 다시 그리지 않는다 (20초 폴링 대응)
         if (force || eduDataSig() !== edu.lastRenderSig) renderEducation({ keepScroll: true });
       }
+      // 내 과정(이름) 정보가 이제 들어왔으니 서약서 팝업을 한 번 더 확인한다 (v1.8.7)
+      if (account.userId) dsMaybePopup();
     }
   }
 
