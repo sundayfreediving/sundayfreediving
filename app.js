@@ -1549,7 +1549,7 @@
     return '<div class="event-chat-row">'
       + '<button type="button" class="session-chat-btn' + (closed ? " is-closed" : "") + '" data-act="chat" data-id="' + esc(s.id) + '">'
       + '<span class="sc-icon" aria-hidden="true">💬</span>'
-      + '<span class="sc-label">세션 단톡</span>'
+      + '<span class="sc-label">수업채팅</span>'
       + (closed ? '<span class="sc-badge">읽기 전용</span>' : '')
       + '</button>'
       + '</div>';
@@ -1580,9 +1580,9 @@
   function chatUpdateChrome() {
     var room = chat.room;
     if (!room) return;
-    chatTitleEl.textContent = room.title || "단톡방";
+    chatTitleEl.textContent = room.room_type === "global" ? "단체채팅" : (room.title || "수업채팅");
     if (room.room_type === "global") {
-      chatSubEl.textContent = "교육생 · 강사 모두 함께하는 전체 단톡방";
+      chatSubEl.textContent = "교육생 · 강사 모두 함께하는 단체채팅";
     } else {
       var bits = [];
       if (room.session_date) bits.push(longDate(room.session_date));
@@ -1598,7 +1598,7 @@
       chatStateEl.textContent = "열림";
       chatStateEl.className = "doc-top-state is-open";
     } else {
-      chatStateEl.textContent = "전체 단톡";
+      chatStateEl.textContent = "단체채팅";
       chatStateEl.className = "doc-top-state is-open";
     }
     if (closed) {
@@ -1606,12 +1606,125 @@
       if (chatInputEl && document.activeElement === chatInputEl) chatInputEl.blur();
       if (chatReadonlyEl) {
         chatReadonlyEl.hidden = false;
-        chatReadonlyEl.textContent = "🔒 종료된 세션이에요 · 지금은 읽기만 할 수 있어요"
+        chatReadonlyEl.textContent = "🔒 끝난 수업이에요 · 지금은 읽기만 할 수 있어요"
           + (room.closes_at ? " (" + chatFmtWhen(room.closes_at) + " 종료)" : "");
       }
     } else {
       if (chatFormEl) chatFormEl.hidden = false;
       if (chatReadonlyEl) chatReadonlyEl.hidden = true;
+    }
+  }
+
+  // ---------- 채팅 화면 앞단 (v1.8.10) — 단체채팅 · 내 수업채팅 ----------
+  //  · 채팅 탭은 단체채팅이 기본 화면이고, 버디찾기는 '버디찾기' 세그먼트로 내려감
+  //  · 수업채팅 목록은 내가 참여하는 수업만 — DB(chat_room_readable) 참여자 규칙을 화면용으로 옮긴 것
+  var chatSegEl = $("#chatSeg");
+  var chatPaneEl = $("#chatPane");
+  var buddyPaneEl = $("#buddyPane");
+  var classChatListEl = $("#classChatList");
+  var classChatEmptyEl = $("#classChatEmpty");
+  var classChatAllBtn = $("#classChatAllBtn");
+  var chatLobby = { seg: "chat" };
+
+  function setChatSeg(seg) {
+    seg = seg === "buddy" ? "buddy" : "chat";
+    chatLobby.seg = seg;
+    if (chatPaneEl) chatPaneEl.hidden = seg !== "chat";
+    if (buddyPaneEl) buddyPaneEl.hidden = seg !== "buddy";
+    if (chatSegEl) {
+      $$(".chat-seg-btn", chatSegEl).forEach(function (b) {
+        var on = b.getAttribute("data-chat-seg") === seg;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+    if (seg === "chat") renderChatLobby();
+  }
+
+  function chatMyNameKey() {
+    return nameKey(String(prefs.nickname || "").trim());
+  }
+
+  // 내가 들어갈 수 있는 수업채팅인지 — 강사는 전부, 교육생은 ① 앱 신청 ② 일정 제목에 내 이름 ③ 같은 슬롯(날짜·시간·장소) 일정
+  function isMyChatSession(s) {
+    if (!s) return false;
+    if (state.isAdmin) return true;
+    if (!account.userId) return false;
+    if (myRegistration(s.id)) return true;
+    var head = headcountOf(s);
+    if (head.list.some(function (p) { return p.isMine; })) return true;
+    var my = chatMyNameKey();
+    if (!my) return false;
+    return head.titleNames.some(function (n) { return nameKey(n) === my; });
+  }
+
+  function chatSessionSlot(s) {
+    return [s.class_date || "", String(s.start_time || "").trim(), String(s.location || "").trim()].join("|");
+  }
+
+  function myChatSessions() {
+    var mine = state.schedules.filter(isMyChatSession);
+    var slots = {};
+    mine.forEach(function (s) { slots[chatSessionSlot(s)] = true; });
+    state.schedules.forEach(function (s) {
+      if (mine.indexOf(s) >= 0) return;
+      if (slots[chatSessionSlot(s)]) mine.push(s);
+    });
+    return mine;
+  }
+
+  function chatLobbyRowHtml(s) {
+    var closes = sessionClosesAt(s);
+    var closed = !!(closes && closes.getTime() <= Date.now());
+    var time = String(s.start_time || "").trim();
+    if (s.end_time) time += " – " + String(s.end_time).trim();
+    var bits = [];
+    if (time) bits.push(time);
+    if (s.location) bits.push(s.location);
+    return '<button type="button" class="class-chat-row' + (closed ? " is-closed" : "") + '" data-act="chat" data-id="' + esc(s.id) + '">'
+      + '<span class="cc-when">' + esc(shortDate(s.class_date)) + '</span>'
+      + '<span class="cc-main">'
+      + '<b class="cc-title">' + esc(s.title || "수업") + '</b>'
+      + '<span class="cc-meta">' + esc(bits.join(" · "))
+      + (closed ? '<i class="cc-badge">읽기 전용</i>' : '')
+      + '</span>'
+      + '</span>'
+      + '<span class="cc-go" aria-hidden="true">›</span>'
+      + '</button>';
+  }
+
+  function renderChatLobby() {
+    if (!classChatListEl) return;
+    if (!account.userId) {
+      classChatListEl.innerHTML = "";
+      if (classChatEmptyEl) {
+        classChatEmptyEl.hidden = false;
+        classChatEmptyEl.innerHTML = '로그인하면 단체채팅·수업채팅을 쓸 수 있어요. '
+          + '<button type="button" class="link-btn" data-chat-signin>로그인</button>';
+      }
+      return;
+    }
+    var today = todayKey();
+    var mine = myChatSessions();
+    var upcoming = mine.filter(function (s) { return String(s.class_date || "") >= today; }).slice(0, 12);
+    var past = mine.filter(function (s) { return String(s.class_date || "") < today; });
+    past = past.slice(Math.max(0, past.length - 3)).reverse();
+
+    var html = "";
+    upcoming.forEach(function (s) { html += chatLobbyRowHtml(s); });
+    if (past.length) {
+      html += '<p class="cc-group">지난 수업</p>';
+      past.forEach(function (s) { html += chatLobbyRowHtml(s); });
+    }
+    classChatListEl.innerHTML = html;
+    if (classChatEmptyEl) {
+      if (!upcoming.length && !past.length) {
+        classChatEmptyEl.hidden = false;
+        classChatEmptyEl.textContent = "참여 중인 수업이 없어요. 수업일정에서 신청하면 수업채팅이 열려요.";
+      } else {
+        classChatEmptyEl.hidden = true;
+        classChatEmptyEl.innerHTML = "";
+      }
     }
   }
 
@@ -1795,14 +1908,14 @@
   }
 
   async function openChatRoom(roomId) {
-    if (!roomId) { toast("단톡방을 열지 못했어요."); return; }
+    if (!roomId) { toast("채팅방을 열지 못했어요."); return; }
     if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
-    if (!account.userId) { toast("로그인하면 단톡방에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+    if (!account.userId) { toast("로그인하면 채팅에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
 
     var res = await sb.from("chat_rooms").select("*").eq("id", roomId).single();
     if (res.error || !res.data) {
       console.error(res.error);
-      toast("단톡방에 들어갈 수 없어요: " + errText(res.error || "방을 찾지 못했어요"));
+      toast("채팅방에 들어갈 수 없어요: " + errText(res.error || "방을 찾지 못했어요"));
       return;
     }
 
@@ -1844,11 +1957,11 @@
 
   async function openGlobalChat() {
     if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
-    if (!account.userId) { toast("로그인하면 전체 단톡방에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+    if (!account.userId) { toast("로그인하면 단체채팅에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
     var res = await sb.rpc("ensure_global_chat_room");
     if (res.error) {
       console.error(res.error);
-      toast("전체 단톡방을 열지 못했어요: " + errText(res.error));
+      toast("단체채팅을 열지 못했어요: " + errText(res.error));
       return;
     }
     await openChatRoom(res.data);
@@ -1857,11 +1970,13 @@
   async function openSessionChat(schedule) {
     if (!schedule) return;
     if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
-    if (!account.userId) { toast("로그인하면 세션 단톡에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
+    if (!account.userId) { toast("로그인하면 수업채팅에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
     var res = await sb.rpc("ensure_session_chat_room", { p_schedule_id: schedule.id });
     if (res.error) {
       console.error(res.error);
-      toast(errText(res.error));
+      var emsg = errText(res.error);
+      // DB 안내 문구('이 세션의 참여자…')는 화면 말투에 맞춰 다시 적는다
+      toast(/참여자/.test(emsg) ? "이 수업의 참여자만 들어갈 수 있어요." : emsg);
       return;
     }
     await openChatRoom(res.data);
@@ -1889,7 +2004,7 @@
 
   async function chatSend() {
     if (!chat.open || !chat.room || chat.sending) return;
-    if (chatIsClosed(chat.room)) { chatUpdateChrome(); toast("종료된 세션은 읽기 전용이에요."); return; }
+    if (chatIsClosed(chat.room)) { chatUpdateChrome(); toast("끝난 수업 채팅은 읽기 전용이에요."); return; }
     var text = String(chatInputEl && chatInputEl.value || "").trim();
     if (!text) { toast("메시지를 입력해 주세요."); return; }
     if (text.length > 500) text = text.slice(0, 500);
@@ -1917,7 +2032,7 @@
           var rr = await sb.from("chat_rooms").select("*").eq("id", chat.room.id).single();
           if (rr.data) { chat.room = rr.data; chatUpdateChrome(); }
         } catch (e) {}
-        toast("지금은 메시지를 보낼 수 없어요. (종료된 세션은 읽기 전용)");
+        toast("지금은 메시지를 보낼 수 없어요. (끝난 수업 채팅은 읽기 전용)");
       } else {
         toast("메시지를 보내지 못했어요: " + msg);
       }
@@ -2802,6 +2917,7 @@
     renderCalendar();
     renderDay();
     renderMonthlyTraining();
+    renderChatLobby();
   }
 
   async function doRegister(schedule, name) {
@@ -2928,6 +3044,7 @@
     renderCalendar();
     renderMonthlyTraining();
     renderDay();
+    renderChatLobby();
   }
 
   function shiftMonth(delta) {
@@ -6658,7 +6775,7 @@
       + '<div class="edu-opt-block">'
       + '<label class="edu-item edu-theory-row">'
       + '<input type="checkbox" data-edu-carpool' + (edu.form.carpool ? ' checked' : '') + '>'
-      + '<span class="edu-item-name">카풀 신청<em>왕복 10,000원 · 탑승 위치는 운전자 안내(단톡)</em></span>'
+      + '<span class="edu-item-name">카풀 신청<em>왕복 10,000원 · 탑승 위치는 운전자 안내(단체채팅)</em></span>'
       + '</label>'
       + '</div>'
       + '<div class="edu-total-box" id="eduTotalBox">' + eduTotalsHtml(pool, edu.form.date) + '</div>'
@@ -6779,7 +6896,7 @@
           : '')
         + '<div class="edu-sheet-block"><label class="edu-agree"><input type="checkbox" id="eduSheetCarpool"'
         + (edu.form.carpool ? ' checked' : '') + '>'
-        + '<span>카풀 신청 <b>왕복 10,000원</b> · 탑승 위치는 운전자 안내(단톡)</span></label></div>'
+        + '<span>카풀 신청 <b>왕복 10,000원</b> · 탑승 위치는 운전자 안내(단체채팅)</span></label></div>'
         + '<div class="edu-total-box">'
         + '<ul class="edu-total-list">'
         + '<li><span>입장료</span><strong>' + eduMoney(totals.entry) + '</strong></li>'
@@ -8832,6 +8949,13 @@
       // 딥스 서약서 팝업 — 수업일정·교육 탭에 들어올 때 한 번 확인한다 (v1.8.7)
       dsLoad(false).then(function () { if (state.tab === name) dsMaybePopup(); }).catch(function () {});
     }
+    if (name === "buddy") {
+      // 채팅 탭 — 단체채팅이 기본 화면, 수업채팅 목록을 다시 그린다 (v1.8.10)
+      setChatSeg(chatLobby.seg);
+      if (useCloud() && sb && state.cloudReady) {
+        refreshRegistrations().then(function () { renderChatLobby(); }).catch(function () {});
+      }
+    }
     if (name === "edu") {
       renderEducation();
       if (useCloud() && sb && state.cloudReady) {
@@ -9102,11 +9226,36 @@
       b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
     });
 
-    // 단톡방 (v1.8.9) — 전체 단톡방 진입 카드·버튼 / 세션 단톡 화면
+    // 단톡방 → 채팅 (v1.8.10) — 단체채팅·수업채팅 화면 / 버디찾기 세그먼트
     var globalChatBtn = $("#globalChatBtn");
     if (globalChatBtn) globalChatBtn.addEventListener("click", function () { openGlobalChat(); });
     var schedGlobalChatBtn = $("#schedGlobalChatBtn");
     if (schedGlobalChatBtn) schedGlobalChatBtn.addEventListener("click", function () { openGlobalChat(); });
+    if (chatSegEl) {
+      chatSegEl.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-chat-seg]");
+        if (!btn) return;
+        setChatSeg(btn.getAttribute("data-chat-seg"));
+      });
+    }
+    if (classChatListEl) {
+      classChatListEl.addEventListener("click", function (e) {
+        var row = e.target.closest('[data-act="chat"]');
+        if (!row) return;
+        var cid = row.getAttribute("data-id");
+        var citem = state.schedules.filter(function (s) { return s.id === cid; })[0];
+        if (citem) openSessionChat(citem);
+      });
+    }
+    if (classChatEmptyEl) {
+      classChatEmptyEl.addEventListener("click", function (e) {
+        if (e.target.closest("[data-chat-signin]")) openAccountSheet("signin");
+      });
+    }
+    if (classChatAllBtn) {
+      classChatAllBtn.addEventListener("click", function () { setTab("schedule"); });
+    }
+    setChatSeg(chatLobby.seg);
     if (chatCloseBtn) chatCloseBtn.addEventListener("click", closeChat);
     if (chatFormEl) chatFormEl.addEventListener("submit", function (e) { e.preventDefault(); chatSend(); });
     if (chatInputEl) {
