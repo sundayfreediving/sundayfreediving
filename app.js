@@ -1663,10 +1663,20 @@
   }
 
   function myChatSessions() {
-    var mine = state.schedules.filter(isMyChatSession);
+    // 일정이 460건 넘어서 매번 전부 이름 판독하지 않는다 — 예정된 수업 + 최근 지난 수업 30건만 본다.
+    var today = todayKey();
+    var upcoming = [];
+    var past = [];
+    state.schedules.forEach(function (s) {
+      var d = String(s.class_date || "");
+      if (!d) return;
+      (d >= today ? upcoming : past).push(s);
+    });
+    var pool = upcoming.concat(past.slice(-30));
+    var mine = pool.filter(isMyChatSession);
     var slots = {};
     mine.forEach(function (s) { slots[chatSessionSlot(s)] = true; });
-    state.schedules.forEach(function (s) {
+    pool.forEach(function (s) {
       if (mine.indexOf(s) >= 0) return;
       if (slots[chatSessionSlot(s)]) mine.push(s);
     });
