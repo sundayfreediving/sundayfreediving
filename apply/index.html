@@ -74,29 +74,13 @@ h1,h2,h3,p{margin:0}
 .hero-in{max-width:520px;margin:0 auto}
 .wordmark{display:block;width:198px;height:auto;margin:0 0 22px -2px}
 .kicker{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:rgba(246,184,29,.9);font-weight:700;margin:0 0 10px}
-.hero h1{font-size:31px;line-height:1.22;letter-spacing:-.02em;font-weight:800;margin:0 0 10px}
-.hero h1 em{font-style:normal;color:var(--gold-bright)}
-.hero .sub{color:rgba(255,255,255,.7);font-size:14.5px;line-height:1.6;margin:0;max-width:400px}
-.hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.hero-meta span{font-size:12.5px;color:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.16);
-  background:rgba(255,255,255,.06);border-radius:var(--r-pill);padding:6px 11px}
+.hero h1{font-size:31px;line-height:1.22;letter-spacing:-.02em;font-weight:800;margin:0;color:#ffffff}
 
 /* ---------- 본문 ---------- */
 .wrap{max-width:552px;margin:0 auto;padding:0 16px calc(var(--bar-h) + 26px)}
 .card{background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow-sm);
   border:1px solid var(--line);padding:18px;margin:16px 0}
 .card.tight{padding:16px}
-
-/* 공통 안내 */
-.notice{margin-top:-18px;position:relative;z-index:2;border:1px solid var(--gold-line);background:var(--surface);
-  box-shadow:0 12px 30px rgba(17,19,24,.10)}
-.notice h2{font-size:14px;letter-spacing:-.01em}
-.notice ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
-.notice li{display:flex;gap:9px;font-size:13.5px;color:var(--ink-2);line-height:1.5}
-.notice li b{color:var(--ink);font-weight:700}
-.tick{flex:none;width:17px;height:17px;border-radius:50%;background:var(--gold-soft);color:var(--gold);
-  display:grid;place-items:center;margin-top:1px}
-.tick svg{width:11px;height:11px}
 
 /* 섹션 머리 */
 .sec-head{display:flex;align-items:center;gap:11px;margin-bottom:4px}
@@ -136,6 +120,18 @@ h1,h2,h3,p{margin:0}
   border-radius:50%;background:var(--gold-bright);
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 12.6l4.2 4.2L19 7' fill='none' stroke='%23231a00' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/></svg>");
   background-size:11px 11px;background-position:center;background-repeat:no-repeat}
+
+/* 연속교육 할인 카드 — 단품보다 눈에 띄게 */
+.item.combo{position:relative;border-color:var(--gold-line);
+  background:linear-gradient(180deg,var(--gold-soft),rgba(246,184,29,0) 74%),var(--surface);
+  box-shadow:0 3px 14px rgba(217,148,0,.14)}
+.item.combo::before{content:"";position:absolute;left:-1.5px;top:13px;bottom:13px;width:3px;border-radius:3px;background:var(--gold-bright)}
+.item.combo .course{padding:14px 14px 13px 15px}
+.item.combo .c-price b{color:var(--gold);font-size:17px}
+.item.combo.is-on{background:linear-gradient(180deg,var(--gold-soft),var(--gold-soft) 74%),var(--surface)}
+.pill.deal{background:linear-gradient(180deg,var(--gold-bright),#e0a200);color:#231a00;box-shadow:0 1px 4px rgba(217,148,0,.35)}
+.c-save{display:inline-block;font-size:11.5px;font-weight:800;color:var(--gold);background:var(--gold-soft);
+  border-radius:6px;padding:3px 7px;margin-top:6px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 
 /* 회차·인원 옵션 */
 .plans{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 13px 14px}
@@ -180,7 +176,11 @@ h1,h2,h3,p{margin:0}
 .pool-txt b{display:block;font-size:15px;letter-spacing:-.01em}
 .pool-txt span{display:block;font-size:12px;color:var(--ink-2);margin-top:3px;line-height:1.45}
 .pool-head .c-name-like{font-size:12px;color:var(--gold);font-weight:700;margin-top:4px;display:block}
-.pool-slots{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 14px}
+.slot-rows{display:grid;gap:11px;padding:0 14px 15px}
+.slot-row{display:grid;gap:6px}
+.slot-row-t{font-size:11.5px;font-weight:800;letter-spacing:.04em;color:var(--gold);display:flex;align-items:center;gap:7px}
+.slot-row-t::after{content:"";flex:1 1 auto;height:1px;background:var(--line-2);opacity:.7}
+.slot-chips{display:flex;flex-wrap:wrap;gap:7px}
 .slot-chip{border:1.5px solid var(--line-2);border-radius:10px;padding:8px 11px;font-size:12.5px;background:var(--surface);
   color:var(--ink-2);line-height:1.3;text-align:left}
 .slot-chip b{display:block;font-size:12.5px;color:var(--ink);font-weight:700}
@@ -216,7 +216,6 @@ h1,h2,h3,p{margin:0}
 .total .t-r{text-align:right;flex:none}
 .total .t-r em{display:block;font-style:normal;font-size:11.5px;color:var(--ink-3);margin-bottom:2px}
 .total .t-r strong{font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.discount{font-size:12.5px;color:var(--ok);font-weight:700;padding:0 18px 4px;line-height:1.45}
 .preview-row{padding:10px 18px 14px;text-align:right}
 .preview-row button{font-size:12.5px;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px;padding:4px 0}
 
@@ -270,27 +269,11 @@ h1,h2,h3,p{margin:0}
   <div class="hero-in">
     <img class="wordmark" src="../icons/wordmark-white.png" alt="Sunday Freediving" width="720" height="146" decoding="async">
     <p class="kicker">AIDA INTERNATIONAL</p>
-    <h1>수업 <em>신청</em></h1>
-    <p class="sub">과정과 풀장 시간을 고르면 신청 내용이 그대로 정리돼요. 카카오톡으로 보내 주시면 일정 확정과 결제 안내를 드립니다.</p>
-    <div class="hero-meta">
-      <span>로그인 없이 바로</span>
-      <span>AIDA 1–4 · 체험 · 트레이닝</span>
-      <span>잠실 · 딥스테이션</span>
-    </div>
+    <h1>수업신청</h1>
   </div>
 </header>
 
 <div class="wrap">
-
-  <section class="card notice" aria-label="공통 안내">
-    <h2>공통 안내</h2>
-    <ul>
-      <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.3 4.3L19 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span><b>전 과정 라이센스 발급비 및 사진·영상 촬영 보정 포함</b></span></li>
-      <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.3 4.3L19 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span><b>2인 이상 동시 등록 10% 할인</b> — 4인 이상 단체는 문의 주세요</span></li>
-    </ul>
-  </section>
 
   <!-- STEP 1 -->
   <section class="card" id="sec-course">
@@ -308,7 +291,7 @@ h1,h2,h3,p{margin:0}
     </button>
 
     <div class="people">
-      <div class="people-l"><b>인원</b><span id="peopleHint">2인 이상이면 동시 등록 10% 할인</span></div>
+      <div class="people-l"><b>인원</b><span id="peopleHint">1인 기준 금액 × 인원수</span></div>
       <div class="stepper">
         <button type="button" id="minusBtn" aria-label="인원 줄이기">−</button>
         <span class="n" id="peopleNum">1명</span>
@@ -350,7 +333,7 @@ h1,h2,h3,p{margin:0}
   <section class="card tight" aria-live="polite">
     <div class="total">
       <div class="t-l">
-        <small>예상 금액</small>
+        <small>수업신청 금액</small>
         <b id="totalCourse">과정을 골라 주세요</b>
       </div>
       <div class="t-r">
@@ -358,7 +341,6 @@ h1,h2,h3,p{margin:0}
         <strong id="totalAmount">—</strong>
       </div>
     </div>
-    <p class="discount" id="discountLine" hidden></p>
     <div class="preview-row"><button type="button" id="previewBtn">신청 내용 미리 보기</button></div>
   </section>
 
@@ -432,20 +414,15 @@ h1,h2,h3,p{margin:0}
 
   var GROUPS = [
     {
-      title: "아이다 자격증 과정", sub: "AIDA International 공인",
+      title: "아이다 자격증 과정", sub: "연속교육은 할인가로",
       items: [
         { id: "aida1", name: "AIDA 1", price: 150000, meta: "입문 프리다이버 과정 · 1일" },
         { id: "aida2", name: "AIDA 2", price: 350000, meta: "초급 프리다이버 과정 · 3일", note: "해양 라이센스 발급 · 국내 모든 다이빙 풀 입장 가능", best: true },
+        { id: "combo12", name: "AIDA 1+2 연속교육", price: 400000, was: 500000, combo: true, meta: "AIDA 1 · AIDA 2를 이어서 한 번에" },
         { id: "aida3", name: "AIDA 3", price: 550000, meta: "중급 프리다이버 과정 · 3일" },
+        { id: "combo23", name: "AIDA 2+3 연속교육", price: 800000, was: 900000, combo: true, meta: "AIDA 2 · AIDA 3를 이어서 한 번에" },
+        { id: "combo123", name: "AIDA 1+2+3 연속교육", price: 900000, was: 1050000, combo: true, meta: "AIDA 1 · 2 · 3을 이어서 한 번에" },
         { id: "aida4", name: "AIDA 4", price: 750000, meta: "상급 프리다이버 과정 · 4일", note: "MASTER" }
-      ]
-    },
-    {
-      title: "연속 교육 할인", sub: "두 과정을 이어서",
-      items: [
-        { id: "combo12", name: "AIDA 1 + 2", price: 400000, was: 500000, meta: "AIDA 1 · AIDA 2 연속 진행" },
-        { id: "combo23", name: "AIDA 2 + 3", price: 800000, was: 900000, meta: "AIDA 2 · AIDA 3 연속 진행", best: true },
-        { id: "combo123", name: "AIDA 1 + 2 + 3", price: 900000, was: 1050000, meta: "AIDA 1 · 2 · 3 연속 진행" }
       ]
     },
     {
@@ -479,17 +456,16 @@ h1,h2,h3,p{margin:0}
       fee: "입장료 평일 18,000원 · 주말 22,000원 (별도)",
       note: "매월 셋째 주 월요일 휴관",
       slots: [
-        { label: "평일 1부", time: "10:00–14:00" },
-        { label: "평일 2부", time: "14:00–18:00" },
-        { label: "평일 3부", time: "18:00–22:00" },
-        { label: "주말 1부", time: "10:00–14:00" },
-        { label: "주말 2부", time: "14:00–18:00" }
+        { row: "평일", label: "1부", time: "10:00–14:00" },
+        { row: "평일", label: "2부", time: "14:00–18:00" },
+        { row: "평일", label: "3부", time: "18:00–22:00" },
+        { row: "주말", label: "1부", time: "10:00–14:00" },
+        { row: "주말", label: "2부", time: "14:00–18:00" }
       ]
     },
     {
       id: "deep", name: "용인 딥스테이션",
       fee: "입장료 평일 48,000원 · 주말 66,000원 (별도)",
-      note: "수심 30m 이상 · 서약서 작성 필요",
       slots: [
         { label: "1부", time: "08:00–11:00" },
         { label: "2부", time: "11:00–14:00" },
@@ -545,15 +521,16 @@ h1,h2,h3,p{margin:0}
       g.items.forEach(function (it) {
         var on = state.courseId === it.id;
         var price = it.plans ? it.plans[on ? Math.min(state.planIdx, it.plans.length - 1) : 0].price : it.price;
-        html += '<div class="item' + (on ? " is-on" : "") + '" data-course="' + it.id + '">' +
+        html += '<div class="item' + (on ? " is-on" : "") + (it.combo ? " combo" : "") + '" data-course="' + it.id + '">' +
           '<button type="button" class="course" data-pick="' + it.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
             '<span class="c-main">' +
               '<span class="c-top"><span class="c-name">' + esc(it.name) + '</span>' +
                 (it.best ? '<span class="pill best">BEST</span>' : "") +
-                (!it.plans && it.was ? '<span class="pill off">' + offPct(it.was, it.price) + '</span>' : "") +
+                (it.combo ? '<span class="pill deal">' + offPct(it.was, it.price) + '</span>' : "") +
               '</span>' +
               '<span class="c-meta">' + esc(it.meta) + '</span>' +
               (it.note ? '<span class="c-note">' + esc(it.note) + '</span>' : "") +
+              (it.combo ? '<span class="c-save">단품 ' + WON(it.was) + '원 → ' + WON(it.was - it.price) + '원 절약</span>' : "") +
             '</span>' +
             '<span class="c-price">' +
               (it.was ? '<span class="c-was">' + WON(it.was) + '원</span>' : "") +
@@ -587,21 +564,36 @@ h1,h2,h3,p{margin:0}
         '<button type="button" class="pool-head" data-poolpick="' + p.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           '<span class="pool-txt"><b>' + esc(p.name) + '</b>' +
             '<span>' + esc(p.fee) + '</span>' +
-            '<span class="c-name-like">' + esc(p.note) + '</span>' +
+            (p.note ? '<span class="c-name-like">' + esc(p.note) + '</span>' : "") +
           '</span>' +
         '</button>';
-      if (on) {
-        html += '<div class="pool-slots">';
-        p.slots.forEach(function (s, i) {
-          var sel = i === state.slotIdx;
-          html += '<button type="button" class="slot-chip' + (sel ? " is-on" : "") + '" data-slot="' + i + '" aria-pressed="' + (sel ? "true" : "false") + '">' +
-            '<b>' + esc(s.label) + '</b>' + (s.time ? esc(s.time) : "") + '</button>';
-        });
-        html += "</div>";
-      }
+      if (on) html += slotsHtml(p);
       html += "</div>";
     });
     $("poolList").innerHTML = html;
+  }
+
+  /* 시간대를 평일/주말 줄로 나눠 그린다 — 주말 1부가 줄 첫 칸에서 시작한다 */
+  function slotsHtml(p) {
+    var rows = [], byRow = {};
+    p.slots.forEach(function (s, i) {
+      var key = s.row || "";
+      if (!byRow[key]) { byRow[key] = { label: s.row || "", items: [] }; rows.push(byRow[key]); }
+      byRow[key].items.push({ s: s, i: i });
+    });
+    var h = '<div class="slot-rows">';
+    rows.forEach(function (r) {
+      h += '<div class="slot-row">';
+      if (r.label) h += '<b class="slot-row-t">' + esc(r.label) + '</b>';
+      h += '<div class="slot-chips">';
+      r.items.forEach(function (o) {
+        var sel = o.i === state.slotIdx;
+        h += '<button type="button" class="slot-chip' + (sel ? " is-on" : "") + '" data-slot="' + o.i + '" aria-pressed="' + (sel ? "true" : "false") + '">' +
+          '<b>' + esc(o.s.label) + '</b>' + (o.s.time ? esc(o.s.time) : "") + '</button>';
+      });
+      h += '</div></div>';
+    });
+    return h + "</div>";
   }
 
   /* ---------- 계산·요약 ---------- */
@@ -613,9 +605,10 @@ h1,h2,h3,p{margin:0}
     var opt = (state.oneToOne && !pair) ? 50000 : 0;
     var per = base + opt;
     var total = pair ? per : per * people;
-    return { c: c, base: base, pair: pair, people: people, per: per, total: total,
-             discount: (!pair && people >= 2) ? Math.round(total * 0.9) : 0 };
+    return { c: c, base: base, pair: pair, people: people, per: per, total: total };
   }
+
+  function slotTitle(s) { return (s.row ? s.row + " " : "") + s.label; }
 
   function poolLabel() {
     var p = findPool(state.poolId);
@@ -623,7 +616,7 @@ h1,h2,h3,p{margin:0}
     var name = p.id === "etc" ? p.name : p.name;
     if (state.slotIdx == null) return name;
     var s = p.slots[state.slotIdx];
-    return name + " · " + s.label + (s.time ? " " + s.time : "");
+    return name + " · " + slotTitle(s) + (s.time ? " " + s.time : "");
   }
 
   function dateLabel() {
@@ -645,9 +638,8 @@ h1,h2,h3,p{margin:0}
     lines.push("· 희망 날짜: " + (dateLabel() || "미정"));
     lines.push("· 이름: " + (state.name || "미입력"));
     if (state.phone) lines.push("· 연락처: " + state.phone);
-    lines.push("· 예상 금액: " + WON(r.total) + "원" +
-      (c ? (r.pair ? " (2인 1팀 기준)" : " (1인 " + WON(r.per) + "원" + (r.people > 1 ? " × " + r.people + "명" : "") + ")") : ""));
-    if (r.discount) lines.push("· 2인 이상 10% 할인 적용 시: " + WON(r.discount) + "원");
+    lines.push("· 수업신청 금액: " + WON(r.total) + "원" +
+      (c ? (r.pair ? " (2인 1팀 기준)" : (r.people > 1 ? " (1인 " + WON(r.per) + "원 × " + r.people + "명)" : "")) : ""));
     lines.push("· 풀장 입장료는 별도입니다.");
     return lines.join("\n");
   }
@@ -665,7 +657,7 @@ h1,h2,h3,p{margin:0}
       if (state.poolId) {
         var p = findPool(state.poolId);
         var pn = p.id === "jamsil" ? "잠실" : (p.id === "deep" ? "딥스테이션" : "기타 풀장");
-        if (state.slotIdx != null && p.id !== "etc") pn += " " + p.slots[state.slotIdx].label;
+        if (state.slotIdx != null && p.id !== "etc") pn += " " + slotTitle(p.slots[state.slotIdx]);
         bar.push(pn);
       }
     }
@@ -679,18 +671,10 @@ h1,h2,h3,p{margin:0}
     $("totalPeople").textContent = r.pair ? "2인 1팀 기준" : r.people + "인 기준";
     $("totalAmount").textContent = c ? WON(r.total) + "원" : "—";
 
-    var dl = $("discountLine");
-    if (r.discount) {
-      dl.hidden = false;
-      dl.textContent = "2인 이상 동시 등록 10% 할인 적용 시 " + WON(r.discount) + "원";
-    } else {
-      dl.hidden = true;
-    }
-
     $("optOne").classList.toggle("is-on", state.oneToOne && !r.pair);
     $("optOne").classList.toggle("off", r.pair);
     $("optOne").setAttribute("aria-pressed", (state.oneToOne && !r.pair) ? "true" : "false");
-    $("peopleHint").textContent = r.pair ? "2:1 과정은 2인 1팀 기준" : "2인 이상이면 동시 등록 10% 할인";
+    $("peopleHint").textContent = r.pair ? "2:1 과정은 2인 1팀 기준" : "1인 기준 금액 × 인원수";
     $("peopleNum").textContent = r.people + "명";
     $("minusBtn").disabled = r.pair || state.people <= 1;
     $("plusBtn").disabled = r.pair || state.people >= 8;
