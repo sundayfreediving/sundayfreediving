@@ -232,7 +232,7 @@ h1,h2,h3,p{margin:0}
 .bar-sum .a{flex:none;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:54px;border-radius:14px;
   background:var(--kakao);color:var(--kakao-ink);font-size:16.5px;font-weight:800;letter-spacing:-.02em;
-  box-shadow:0 8px 22px rgba(254,229,0,.35)}
+  text-decoration:none;box-shadow:0 8px 22px rgba(254,229,0,.35)}
 .cta svg{width:20px;height:20px}
 .cta:active{transform:scale(.99)}
 
@@ -386,10 +386,10 @@ h1,h2,h3,p{margin:0}
       <span class="p" id="barText">과정을 고르면 여기에 정리돼요</span>
       <span class="a" id="barAmount"></span>
     </div>
-    <button type="button" class="cta" id="ctaBtn">
+    <a class="cta" id="ctaBtn" href="https://pf.kakao.com/_etXDX" target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 3.2c-5 0-9 3.2-9 7.2 0 2.3 1.4 4.3 3.6 5.6l-.9 3.1c-.1.4.3.7.7.5l3.4-2c.7.2 1.5.3 2.2.3 5 0 9-3.2 9-7.2s-4-7.5-9-7.5z"/></svg>
       카카오톡으로 수업 신청하기
-    </button>
+    </a>
   </div>
 </div>
 
@@ -844,40 +844,51 @@ h1,h2,h3,p{margin:0}
     }
   }
 
-  $("ctaBtn").addEventListener("click", function () {
+  /* CTA — 실제 <a> 라서 카카오톡 앱/브라우저가 직접 연다(팝업 차단에 걸리지 않는다).
+     클릭 시 필수값을 확인하고, 통과하면 요약을 클립보드에 복사한다. */
+  var ctaLink = $("ctaBtn");
+  if (KAKAO_CHANNEL_URL) ctaLink.setAttribute("href", KAKAO_CHANNEL_URL);
+
+  ctaLink.addEventListener("click", function (e) {
     msg.classList.remove("on");
-    var missing = null;
 
     if (!state.courseId) {
+      e.preventDefault();
       fail("과정을 먼저 골라 주세요.", null);
       document.getElementById("sec-course").scrollIntoView({ block: "start", behavior: "smooth" });
       return;
     }
     if (!state.poolId) {
+      e.preventDefault();
       fail("풀장을 골라 주세요.", null);
       document.getElementById("sec-pool").scrollIntoView({ block: "start", behavior: "smooth" });
       return;
     }
     if (state.slotIdx == null) {
+      e.preventDefault();
       fail("풀장 시간을 골라 주세요.", null);
       document.getElementById("sec-pool").scrollIntoView({ block: "start", behavior: "smooth" });
       return;
     }
-    if (!state.date) { fail("희망 날짜를 넣어 주세요.", "fDate"); return; }
-    if (!state.name) { fail("성함을 넣어 주세요.", "fName"); return; }
-
-    var text = summaryText();
-    var ok = copyText(text);
-
-    if (KAKAO_CHANNEL_URL) {
-      if (ok) toast("신청 내용을 복사했어요 · 카카오톡 채널에 붙여 넣어 주세요");
-      window.open(KAKAO_CHANNEL_URL, "_blank", "noopener");
-      setTimeout(function () {
-        if (!ok) openSheet("신청 내용", "복사가 안 됐어요. 아래 내용을 카카오톡에 붙여 넣어 주세요.");
-      }, 400);
-    } else {
-      openSheet("카카오톡 채널 준비 중", "요약은 복사했어요. 채널이 열리면 이 버튼으로 바로 이동합니다.");
+    if (!state.date) {
+      e.preventDefault();
+      fail("희망 날짜를 넣어 주세요.", "fDate");
+      return;
     }
+    if (!state.name) {
+      e.preventDefault();
+      fail("성함을 넣어 주세요.", "fName");
+      return;
+    }
+
+    var ok = copyText(summaryText());
+
+    if (!KAKAO_CHANNEL_URL) {
+      e.preventDefault();
+      openSheet("카카오톡 채널 준비 중", "요약은 복사했어요. 채널이 열리면 이 버튼으로 바로 이동합니다.");
+      return;
+    }
+    if (ok) toast("신청 내용을 복사했어요 · 카카오톡 채널에 붙여 넣어 주세요");
   });
 
   /* ---------- 시작 ---------- */
