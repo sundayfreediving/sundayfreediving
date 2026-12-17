@@ -1595,7 +1595,7 @@
       chatStateEl.textContent = "읽기 전용";
       chatStateEl.className = "doc-top-state is-closed";
     } else if (room.room_type === "session") {
-      chatStateEl.textContent = "진행 중";
+      chatStateEl.textContent = "열림";
       chatStateEl.className = "doc-top-state is-open";
     } else {
       chatStateEl.textContent = "전체 단톡";
@@ -1603,6 +1603,7 @@
     }
     if (closed) {
       if (chatFormEl) chatFormEl.hidden = true;
+      if (chatInputEl && document.activeElement === chatInputEl) chatInputEl.blur();
       if (chatReadonlyEl) {
         chatReadonlyEl.hidden = false;
         chatReadonlyEl.textContent = "🔒 종료된 세션이에요 · 지금은 읽기만 할 수 있어요"
@@ -1828,10 +1829,17 @@
     clearInterval(chat.pollTimer);
     chat.pollTimer = setInterval(chatPollOnce, 5000);
     clearInterval(chat.closeTimer);
-    chat.closeTimer = setInterval(function () {
+    chat.closeTimer = setInterval(async function () {
       if (!chat.open || !chat.room) return;
+      // 세션 종료 시각이 지나면 화면을 '읽기 전용'으로 바꾼다 — 최신 방 정보를 다시 읽는다
+      try {
+        var rr = await sb.from("chat_rooms").select("*").eq("id", chat.room.id).single();
+        if (rr.data && chat.open && chat.room && String(rr.data.id) === String(chat.room.id)) {
+          chat.room = rr.data;
+        }
+      } catch (e) { /* ignore */ }
       chatUpdateChrome();
-    }, 30000);
+    }, 15000);
   }
 
   async function openGlobalChat() {
