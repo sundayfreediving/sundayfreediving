@@ -6052,7 +6052,7 @@ svg {
 }
 
 /* =========================================================
-   딥스테이션 이용규정서약서 (v1.8.7)
+   딥스테이션 이용규정서약서 (v1.8.8)
    ========================================================= */
 .pledge-screen { z-index: 230; }
 /* hidden 속성이 display:flex 규칙에 덮이지 않도록 */
@@ -6076,6 +6076,33 @@ svg {
   background: var(--surface-2);
   border-radius: 999px;
   padding: 4px 9px;
+}
+
+/* 강사 미리보기 배지 (v1.8.8) */
+.pl-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--teal-soft);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pl-preview span { font-weight: 600; color: var(--ink-2); }
+
+/* 현황 시트의 미리보기 버튼 */
+.pl-preview-btn {
+  width: 100%;
+  height: 42px;
+  margin: 2px 0 8px;
+  border-radius: 13px;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--ink);
 }
 
 .pl-sec {
@@ -6241,6 +6268,9 @@ svg {
   padding: 5px 11px;
   cursor: pointer;
 }
+/* 버튼이 둘일 때는 오른쪽으로 몰지 않고 나란히 둔다 (v1.8.8 미리보기 버튼) */
+.pl-line .pl-link-btn + .pl-link-btn { margin-left: 0; }
+.pl-link-btn.pl-eye { color: var(--ink-2); }
 
 /* 강사 현황 시트 */
 .pl-st-list { list-style: none; margin: 8px 0 12px; padding: 0; }

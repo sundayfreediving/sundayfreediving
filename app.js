@@ -1392,6 +1392,60 @@
   var sheetEl = $("#sheet");
   var sheetBodyEl = $("#sheetBody");
   var sheetTitleEl = $("#sheetTitle");
+  // ---------- 배경 스크롤 잠금 (v1.8.8) ----------
+  //  전체 화면 팝업·시트를 열 때 뒤 화면이 같이 스크롤되지 않도록 body 를 잠근다.
+  //  body{overflow:hidden} 만으로는 아이폰 Safari(PWA)에서 뒤 화면이 따라 움직여서,
+  //  iOS 에서는 잠글 때의 스크롤 위치에 body 를 position:fixed 로 고정했다가 풀 때 그 자리로 되돌린다.
+  //  겹쳐 열리는 경우(시트 위 서약서 팝업 등)를 세어 두었다가 모두 닫혔을 때만 푼다.
+  var scrollLock = { depth: 0, y: 0, pinned: false };
+
+  function isIOSWebKit() {
+    var ua = navigator.userAgent || "";
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    return navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+  }
+
+  function lockScroll() {
+    scrollLock.depth++;
+    if (scrollLock.depth > 1) return;
+    var body = document.body;
+    var root = document.documentElement;
+    scrollLock.y = window.pageYOffset || root.scrollTop || 0;
+    root.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.classList.add("is-locked");
+    if (isIOSWebKit()) {
+      body.style.position = "fixed";
+      body.style.top = (-scrollLock.y) + "px";
+      body.style.left = "0";
+      body.style.right = "0";
+      body.style.width = "100%";
+      scrollLock.pinned = true;
+    }
+  }
+
+  function unlockScroll() {
+    if (scrollLock.depth <= 0) return;
+    scrollLock.depth--;
+    if (scrollLock.depth > 0) return;
+    var body = document.body;
+    var root = document.documentElement;
+    body.classList.remove("is-locked");
+    body.style.overflow = "";
+    root.style.overflow = "";
+    if (scrollLock.pinned) {
+      var y = scrollLock.y;
+      body.style.position = "";
+      body.style.top = "";
+      body.style.left = "";
+      body.style.right = "";
+      body.style.width = "";
+      scrollLock.pinned = false;
+      scrollLock.y = 0;
+      window.scrollTo(0, y);
+    }
+  }
+
   var backdropEl = $("#sheetBackdrop");
   var sheetHideTimer = null;
   var sheetCleanupFn = null;
@@ -1407,7 +1461,7 @@
     sheetBodyEl.scrollTop = 0;
     sheetEl.hidden = false;
     backdropEl.hidden = false;
-    document.body.classList.add("is-locked");
+    lockScroll();
     requestAnimationFrame(function () {
       sheetEl.classList.add("is-open");
       backdropEl.classList.add("is-open");
@@ -1421,7 +1475,7 @@
     }
     sheetEl.classList.remove("is-open");
     backdropEl.classList.remove("is-open");
-    document.body.classList.remove("is-locked");
+    unlockScroll();
     clearTimeout(sheetHideTimer);
     sheetHideTimer = setTimeout(function () {
       sheetEl.hidden = true;
@@ -1736,7 +1790,7 @@
 
     timerModeEl.textContent = state.tableType === "co2" ? "CO2 TABLE" : "O2 TABLE";
     timerScreen.hidden = false;
-    document.body.classList.add("is-locked");
+    lockScroll();
     timerScreen.classList.remove("is-hold", "is-paused");
     phaseBadgeEl.textContent = timer.phases[0].kind === "hold" ? "HOLD" : "PREPARATION";
     timerHintEl.textContent = timer.phases[0].kind === "hold" ? "Relax · Stay calm" : "Breathe slowly · Official Top";
@@ -1964,7 +2018,7 @@
     timer.paused = false;
     timer.finished = false;
     timerScreen.hidden = true;
-    document.body.classList.remove("is-locked");
+    unlockScroll();
   }
 
   function toggleMute() {
@@ -4949,7 +5003,7 @@
     var scr = docScreenEl();
     if (!scr) return;
     scr.hidden = false;
-    document.body.classList.add("is-locked");
+    lockScroll();
     docRender();
     setTimeout(function () { docMountPads(); }, 30);
   }
@@ -5008,7 +5062,7 @@
       if (!window.confirm("저장하지 않은 내용이 있어요. 그냥 닫을까요?")) return;
     }
     scr.hidden = true;
-    document.body.classList.remove("is-locked");
+    unlockScroll();
     edu.doc = null;
     var printer = $("#docPrint");
     if (printer) printer.innerHTML = "";
@@ -7576,7 +7630,7 @@
   }
 
   // =========================================================
-  //  딥스테이션 이용규정서약서 (v1.8.7)
+  //  딥스테이션 이용규정서약서 (v1.8.8)
   //   · 강사가 딥스 일정에 예약번호(R...)를 연결해 두면
   //   · 그 수업 교육생(신청자이거나 일정 제목에 본인 이름)에게 서약서가 자동으로 뜨고
   //   · 작성·서명하면 딥스테이션으로 **바로 제출**됩니다 (Edge Function `deepstation-pledge`).
@@ -7593,6 +7647,7 @@
     loaded: false,
     opened: {},      // 이번 실행에서 이미 띄운 예약번호
     target: null,    // 지금 작성 중인 대상 { res, schedule }
+    preview: false,  // 강사 미리보기 모드 — 화면만 보여 주고 제출하지 않는다 (v1.8.8)
     busy: false,
     pad: null,
     lastLoadAt: 0
@@ -7691,6 +7746,7 @@
     ds.mine = [];
     ds.loaded = false;
     ds.target = null;
+    ds.preview = false;
     ds.opened = {};
   }
 
@@ -7800,6 +7856,7 @@
         + '<span class="pl-line-label">딥스 서약</span>'
         + '<b class="pl-rez">' + esc(res.rez_id) + '</b>'
         + '<span class="pl-cnt">제출 ' + n + '명</span>'
+        + '<button type="button" class="pl-link-btn pl-eye" data-act="ds-preview" data-id="' + esc(s.id) + '" aria-label="교육생 서약서 화면 미리보기" title="교육생 서약서 화면 미리보기">👁️ 미리보기</button>'
         + '<button type="button" class="pl-link-btn" data-act="ds-status" data-id="' + esc(s.id) + '">현황</button>'
         + '</div>';
     }
@@ -7867,19 +7924,41 @@
     }).join("");
   }
 
-  function dsOpenPledge(target) {
-    if (!target || !target.res || !pledgeScreenEl) return;
-    ds.target = target;
-    var res = target.res;
+  // 강사 미리보기 — 해당 일정 교육생 이름으로 채워 교육생 화면에 가깝게 보여 준다 (v1.8.8)
+  function dsPreviewPrefill(schedule) {
     var f = dsPrefill();
+    var who = "";
+    if (schedule) {
+      var people = headcountOf(schedule).list;
+      if (people.length) who = String(people[0].name || "");
+    }
+    if (!who) return f;
+    var stored = dsStoredProfile();
+    var same = nameKey(stored.name || "") === nameKey(who);
+    f.name = who;
+    // 다른 사람의 번호·생년월일이 남아 보이지 않게, 저장된 프로필이 같은 사람일 때만 그대로 둔다.
+    if (!same) { f.hp = ""; f.birth = ""; f.sex = ""; }
+    f.license_level = String((schedule && schedule.level) || f.license_level || "");
+    return f;
+  }
+
+  function dsOpenPledge(target, opts) {
+    if (!target || !target.res || !pledgeScreenEl) return;
+    var preview = !!(opts && opts.preview);
+    if (preview && !isAdminView()) return;   // 미리보기는 강사 계정에서만
+    ds.target = target;
+    ds.preview = preview;
+    var res = target.res;
+    var f = preview ? dsPreviewPrefill(target.schedule) : dsPrefill();
     var when = (res.class_date ? longDate(res.class_date) : "") + (res.time_text ? " · " + res.time_text : "");
 
     pledgeSubEl.textContent = when || "이용 일정";
-    pledgeStateEl.textContent = "작성 전";
+    pledgeStateEl.textContent = preview ? "미리보기" : "작성 전";
     pledgeStateEl.className = "doc-top-state";
 
     pledgeBodyEl.innerHTML =
       '<div class="pl-hero">'
+      + (preview ? '<div class="pl-preview">👁️ 미리보기 모드<span>실제 딥스테이션으로 전송되지 않아요</span></div>' : '')
       + '<b>딥스테이션 이용규정서약서</b>'
       + '<p>이용 전에 아래 규정을 확인하고 서명해 주세요. 제출하면 딥스테이션에 바로 접수됩니다.</p>'
       + '<span class="pl-chip">예약번호 ' + esc(res.rez_id) + '</span>'
@@ -7965,8 +8044,9 @@
     });
     var laterBtn = $("#dsLater");
     if (laterBtn) laterBtn.addEventListener("click", function () {
+      var wasPreview = ds.preview;
       dsClosePledge();
-      toast("나중에 수업일정에서 다시 작성할 수 있어요.");
+      toast(wasPreview ? "미리보기를 닫았어요." : "나중에 수업일정에서 다시 작성할 수 있어요.");
     });
     var clearBtn = $("#dsPadClear");
     if (clearBtn) clearBtn.addEventListener("click", function () { dsPadClear(padCanvas); });
@@ -7974,14 +8054,15 @@
     if (submitBtn) submitBtn.addEventListener("click", dsSubmit);
 
     // 긴 글을 읽는 화면 — 배경 스크롤을 잠근다
-    document.body.classList.add("is-locked");
+    lockScroll();
   }
 
   function dsClosePledge() {
     if (!pledgeScreenEl) return;
     pledgeScreenEl.hidden = true;
-    document.body.classList.remove("is-locked");
+    unlockScroll();
     ds.target = null;
+    ds.preview = false;
     if (ds.pad) { ds.pad = null; }
   }
 
@@ -8086,6 +8167,14 @@
     if (!level) { toast("라이선스 레벨을 입력해 주세요."); return; }
     if (health === "etc" && !healthEtc) { toast("기타 병력 내용을 적어 주세요."); return; }
     if (!sign) { toast("서명을 해 주세요."); return; }
+
+    // 강사 미리보기 — 실제 딥스테이션으로 보내지 않고 안내만 띄운다 (v1.8.8)
+    if (ds.preview) {
+      dsClosePledge();
+      toast("미리보기 확인 완료! 실제 교육생 화면에서는 여기서 딥스테이션으로 바로 제출됩니다.");
+      return;
+    }
+
     if (!window.confirm("딥스테이션에 이 서약서를 제출할까요?")) return;
 
     ds.busy = true;
@@ -8216,12 +8305,18 @@
       '<p class="sheet-text"><b>' + esc(schedule.title) + '</b><br>'
       + esc(shortDate(schedule.class_date)) + (res.time_text ? " · " + esc(res.time_text) : '') + '<br>'
       + '예약번호 <b>' + esc(res.rez_id) + '</b></p>'
+      + '<button type="button" class="btn-ghost pl-preview-btn" id="dsPreviewBtn">👁️ 교육생 화면 미리보기</button>'
       + '<ul class="pl-st-list">' + listHtml + '</ul>'
       + '<div class="form-actions">'
       + '<button type="button" class="btn-ghost" id="dsUnlinkBtn" style="flex:1">연결 해제</button>'
       + '<button type="button" class="btn-primary" id="dsRelinkBtn" style="flex:1">번호 다시 입력</button>'
       + '</div>'
     );
+    var previewBtn = $("#dsPreviewBtn");
+    if (previewBtn) previewBtn.addEventListener("click", function () {
+      closeSheet();
+      dsOpenPledge({ res: res, schedule: schedule }, { preview: true });
+    });
     var unlinkBtn = $("#dsUnlinkBtn");
     if (unlinkBtn) unlinkBtn.addEventListener("click", async function () {
       if (!window.confirm("이 일정에서 딥스 예약번호 연결을 해제할까요?\n제출된 서약서 기록은 그대로 남습니다.")) return;
@@ -9405,6 +9500,11 @@
         }
         if (act === "ds-link") { dsOpenLinkSheet(item); return; }
         if (act === "ds-status") { dsOpenStatusSheet(item); return; }
+        if (act === "ds-preview") {
+          var pvRes = dsReservationBySchedule(item.id);
+          if (pvRes) dsOpenPledge({ res: pvRes, schedule: item }, { preview: true });
+          return;
+        }
         if (act === "ds-write") {
           var dsRes = dsReservationBySchedule(item.id);
           if (dsRes) {
@@ -11024,7 +11124,7 @@
     screen.hidden = false;
     void screen.offsetWidth; // 시작 위치를 확정해 전환이 끊기지 않게
     screen.classList.add("is-open");
-    document.body.classList.add("is-locked");
+    lockScroll();
     if (!eq.historyPushed) {
       try { history.pushState({ sfdEq: 1 }, ""); eq.historyPushed = true; } catch (e) { /* ignore */ }
     }
@@ -11035,7 +11135,7 @@
     if (!screen || !eq.open) return;
     eq.open = false;
     screen.classList.remove("is-open");
-    document.body.classList.remove("is-locked");
+    unlockScroll();
     eqStopDemo();
     var page = screen.querySelector(".eq-page");
     var finish = function () { if (!eq.open) screen.hidden = true; };
