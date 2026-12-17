@@ -413,11 +413,11 @@ h1,h2,h3,p{margin:0}
   "use strict";
 
   /* =======================================================
-     카카오톡 채널 주소 — 실제 채널이 열리면 이 한 곳만 바꾼다.
-     예) "http://pf.kakao.com/_xxxxxxxx"
-     비어 있으면: 요약을 복사한 뒤 미리보기 시트를 띄운다(개발용).
+     카카오톡 채널 주소 — 채널 홈(https://pf.kakao.com/_etXDX).
+     홈에서 '1:1 채팅' 버튼을 누르면 대화가 열린다. (예전 /chat 주소는
+     앱 내 브라우저에서 빈 화면으로 보이는 경우가 있어 홈으로 바꿈)
      ======================================================= */
-  var KAKAO_CHANNEL_URL = "https://pf.kakao.com/_etXDX/chat";
+  var KAKAO_CHANNEL_URL = "https://pf.kakao.com/_etXDX";
 
   var WON = function (n) { return n.toLocaleString("ko-KR"); };
   var WEEK = ["일", "월", "화", "수", "목", "금", "토"];
@@ -870,7 +870,7 @@ h1,h2,h3,p{margin:0}
     var ok = copyText(text);
 
     if (KAKAO_CHANNEL_URL) {
-      if (ok) toast("신청 내용을 복사했어요 · 카카오톡에 붙여 넣어 주세요");
+      if (ok) toast("신청 내용을 복사했어요 · 카카오톡 채널에 붙여 넣어 주세요");
       window.open(KAKAO_CHANNEL_URL, "_blank", "noopener");
       setTimeout(function () {
         if (!ok) openSheet("신청 내용", "복사가 안 됐어요. 아래 내용을 카카오톡에 붙여 넣어 주세요.");
