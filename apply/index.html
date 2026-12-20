@@ -186,6 +186,17 @@ h1,h2,h3,p{margin:0}
 .slot-chip b{display:block;font-size:12.5px;color:var(--ink);font-weight:700}
 .slot-chip.is-on{border-color:var(--gold-bright);background:var(--gold-bright)}
 .slot-chip.is-on b,.slot-chip.is-on{color:#231a00}
+.slot-need-date{margin:0;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line-2);
+  font-size:12.5px;color:var(--ink-2);line-height:1.55;text-align:center}
+.pool-txt span.pool-fee-day{display:inline-block;font-size:12px;font-weight:800;color:#231a00;background:var(--gold-bright);
+  border-radius:6px;padding:3px 8px;margin-top:6px;letter-spacing:-.01em}
+/* 선택한 날짜의 요일(주말/평일) 안내 */
+.day-badge{margin:8px 0 0;padding:8px 11px;border-radius:10px;font-size:12.5px;font-weight:700;line-height:1.45;
+  color:var(--ink);background:var(--surface-2);border:1px solid var(--line-2)}
+.day-badge b{font-weight:800}
+.day-badge.is-weekend{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.09)}
+.day-badge.is-weekday{border-color:var(--gold-line);background:var(--gold-soft)}
+.day-badge[hidden]{display:none!important}
 
 /* 입력 */
 .field{margin-top:12px}
@@ -300,20 +311,15 @@ h1,h2,h3,p{margin:0}
     </div>
   </section>
 
-  <!-- STEP 2 -->
-  <section class="card" id="sec-pool">
-    <div class="sec-head"><span class="step-no">2</span><h2>풀장·시간 고르기</h2></div>
-    <p class="sec-sub">입장료는 수업료와 별도로 풀장에서 결제합니다.</p>
-    <div id="poolList" style="margin-top:14px"></div>
-  </section>
-
-  <!-- STEP 3 -->
+  <!-- STEP 2: 희망 날짜·연락처 — 날짜를 먼저 골라야 그 요일(평일·주말)에 맞는 시간대가 열린다 -->
   <section class="card" id="sec-when">
-    <div class="sec-head"><span class="step-no">3</span><h2>희망 날짜·연락처</h2></div>
+    <div class="sec-head"><span class="step-no">2</span><h2>희망 날짜·연락처</h2></div>
+    <p class="sec-sub">날짜를 먼저 고르면 그날 요일(평일·주말)에 맞는 풀장 시간대만 보여요.</p>
     <div style="margin-top:14px">
       <div class="field" id="fDate">
         <label for="dateInput">희망 날짜 <span class="req">필수</span></label>
         <input type="date" id="dateInput">
+        <p class="day-badge" id="dayBadge" hidden></p>
         <p class="hint">여러 날짜가 필요하면 날짜를 적고 카카오톡에 함께 남겨 주세요.</p>
       </div>
       <div class="field" id="fName">
@@ -327,6 +333,13 @@ h1,h2,h3,p{margin:0}
       </div>
     </div>
     <p class="form-msg" id="formMsg" role="alert"></p>
+  </section>
+
+  <!-- STEP 3: 풀장·시간 — 선택한 날짜의 요일(평일·주말)에 맞는 시간대만 보인다 -->
+  <section class="card" id="sec-pool">
+    <div class="sec-head"><span class="step-no">3</span><h2>풀장·시간 고르기</h2></div>
+    <p class="sec-sub" id="poolDayHint">입장료는 수업료와 별도로 풀장에서 결제합니다.</p>
+    <div id="poolList" style="margin-top:14px"></div>
   </section>
 
   <!-- 합계 -->
@@ -454,6 +467,7 @@ h1,h2,h3,p{margin:0}
     {
       id: "jamsil", name: "잠실 종합운동장 잠수풀장",
       fee: "입장료 평일 18,000원 · 주말 22,000원 (별도)",
+      feeBy: { "평일": "18,000원", "주말": "22,000원" },
       note: "매월 셋째 주 월요일 휴관",
       slots: [
         { row: "평일", label: "1부", time: "10:00–14:00" },
@@ -466,6 +480,7 @@ h1,h2,h3,p{margin:0}
     {
       id: "deep", name: "용인 딥스테이션",
       fee: "입장료 평일 48,000원 · 주말 66,000원 (별도)",
+      feeBy: { "평일": "48,000원", "주말": "66,000원" },
       slots: [
         { label: "1부", time: "08:00–11:00" },
         { label: "2부", time: "11:00–14:00" },
@@ -485,11 +500,37 @@ h1,h2,h3,p{margin:0}
   var state = {
     courseId: null, planIdx: 0, oneToOne: false, people: 1,
     poolId: null, slotIdx: null,
-    date: "", name: "", phone: ""
+    date: "", dateType: "", name: "", phone: ""
   };
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); };
+
+  /* ---------- 날짜 · 요일(평일/주말) ---------- */
+  function parseDateStr(str) {
+    var m = String(str || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    var d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    if (isNaN(d.getTime())) return null;
+    if (d.getFullYear() !== parseInt(m[1], 10) || d.getMonth() !== parseInt(m[2], 10) - 1 || d.getDate() !== parseInt(m[3], 10)) return null;
+    return d;
+  }
+  function dayNameOf(str) { var d = parseDateStr(str); return d ? WEEK[d.getDay()] + "요일" : ""; }
+  // 토·일 → "주말", 월~금 → "평일"
+  function dayTypeOf(str) {
+    var d = parseDateStr(str);
+    if (!d) return "";
+    var w = d.getDay();
+    return (w === 0 || w === 6) ? "주말" : "평일";
+  }
+  // 이 시간대를 선택한 날짜 요일에 고를 수 있는지 — 평일/주말 구분이 있는 시간대(잠실)만 따진다.
+  // 딥스테이션·기타는 평일·주말 같은 시간대라 날짜와 무관하다.
+  function slotFitsDate(slot, dt) {
+    if (!slot) return false;
+    if (!slot.row) return true;
+    if (!dt) return false;   // 날짜를 아직 안 골랐으면 평일/주말 시간대는 잠근다
+    return slot.row === dt;
+  }
 
   function findCourse(id) {
     for (var g = 0; g < GROUPS.length; g++) {
@@ -564,6 +605,7 @@ h1,h2,h3,p{margin:0}
         '<button type="button" class="pool-head" data-poolpick="' + p.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           '<span class="pool-txt"><b>' + esc(p.name) + '</b>' +
             '<span>' + esc(p.fee) + '</span>' +
+            (p.feeBy && state.dateType ? '<span class="pool-fee-day">이 날(' + esc(state.dateType) + ') 입장료 ' + esc(p.feeBy[state.dateType]) + ' (별도)</span>' : "") +
             (p.note ? '<span class="c-name-like">' + esc(p.note) + '</span>' : "") +
           '</span>' +
         '</button>';
@@ -573,14 +615,21 @@ h1,h2,h3,p{margin:0}
     $("poolList").innerHTML = html;
   }
 
-  /* 시간대를 평일/주말 줄로 나눠 그린다 — 주말 1부가 줄 첫 칸에서 시작한다 */
+  /* 시간대를 평일/주말 줄로 나눠 그린다 — 선택한 날짜의 실제 요일과 같은 줄만 보여 준다 */
   function slotsHtml(p) {
     var rows = [], byRow = {};
     p.slots.forEach(function (s, i) {
+      if (!slotFitsDate(s, state.dateType)) return;   // 요일과 다른 평일/주말 시간대는 그리지 않는다
       var key = s.row || "";
       if (!byRow[key]) { byRow[key] = { label: s.row || "", items: [] }; rows.push(byRow[key]); }
       byRow[key].items.push({ s: s, i: i });
     });
+    if (!rows.length) {
+      return '<div class="slot-rows"><p class="slot-need-date">'
+        + (state.dateType ? '이 날짜에 고를 수 있는 시간대가 없어요. 카카오톡으로 문의해 주세요.'
+          : '희망 날짜를 먼저 고르면 그날 요일(평일·주말)에 맞는 시간대가 여기에 열려요.')
+        + '</p></div>';
+    }
     var h = '<div class="slot-rows">';
     rows.forEach(function (r) {
       h += '<div class="slot-row">';
@@ -621,8 +670,8 @@ h1,h2,h3,p{margin:0}
 
   function dateLabel() {
     if (!state.date) return "";
-    var d = new Date(state.date + "T00:00:00");
-    if (isNaN(d)) return state.date;
+    var d = parseDateStr(state.date);
+    if (!d) return state.date;
     return state.date + " (" + WEEK[d.getDay()] + ")";
   }
 
@@ -634,8 +683,8 @@ h1,h2,h3,p{margin:0}
     if (c) lines.push("· 과정 안내: " + c.meta + (c.note ? " · " + c.note : ""));
     if (!r.pair) lines.push("· 1:1 개인레슨 보장: " + (state.oneToOne ? "선택 (+50,000원)" : "미선택"));
     lines.push("· 인원: " + r.people + "명" + (r.pair ? " (2인 1팀)" : ""));
+    lines.push("· 희망 날짜: " + (state.date ? dateLabel() + (state.dateType ? " · " + state.dateType : "") : "미정"));
     lines.push("· 희망 풀장: " + (poolLabel() || "미선택"));
-    lines.push("· 희망 날짜: " + (dateLabel() || "미정"));
     lines.push("· 이름: " + (state.name || "미입력"));
     if (state.phone) lines.push("· 연락처: " + state.phone);
     lines.push("· 수업신청 금액: " + WON(r.total) + "원" +
@@ -736,7 +785,18 @@ h1,h2,h3,p{margin:0}
     }
     var sl = e.target.closest("[data-slot]");
     if (sl) {
-      state.slotIdx = parseInt(sl.getAttribute("data-slot"), 10);
+      var idx = parseInt(sl.getAttribute("data-slot"), 10);
+      var curP = findPool(state.poolId);
+      var curSlot = curP && curP.slots[idx];
+      if (!slotFitsDate(curSlot, state.dateType)) {
+        toast(state.dateType
+          ? ("선택한 날짜(" + dateLabel() + ")는 " + state.dateType + "이라 이 시간대는 고를 수 없어요.")
+          : "희망 날짜를 먼저 골라 주세요.");
+        renderPools();
+        refresh();
+        return;
+      }
+      state.slotIdx = idx;
       renderPools();
       refresh();
     }
@@ -745,10 +805,49 @@ h1,h2,h3,p{margin:0}
   var dateInput = $("dateInput");
   var today = new Date();
   dateInput.min = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
-  dateInput.addEventListener("change", function () {
-    state.date = dateInput.value;
+  // 날짜를 바꿔 요일(평일/주말)이 어긋나면 같은 이름(1부·2부…)의 시간대로 바꾸거나 선택을 비운다
+  function correctSlotForDate() {
+    var p = findPool(state.poolId);
+    if (!p || state.slotIdx == null) return;
+    var cur = p.slots[state.slotIdx];
+    if (!cur || !cur.row) return;
+    if (!state.dateType) { state.slotIdx = null; return; }   // 날짜를 지웠다 — 시간대를 다시 골라야 한다
+    if (cur.row === state.dateType) return;
+    var next = -1;
+    for (var i = 0; i < p.slots.length; i++) {
+      var s = p.slots[i];
+      if (s.row === state.dateType && s.label === cur.label) { next = i; break; }
+    }
+    if (next < 0) {
+      state.slotIdx = null;
+      toast("선택한 날짜(" + dateLabel() + ")는 " + state.dateType + "이라 " + slotTitle(cur) + " 시간대는 고를 수 없어요. " + state.dateType + " 시간대를 골라 주세요.");
+      return;
+    }
+    state.slotIdx = next;
+    toast("선택한 날짜(" + dateLabel() + ")는 " + state.dateType + "이라 " + slotTitle(cur) + " → " + slotTitle(p.slots[next]) + "로 바꿨어요.");
+  }
+
+  function applyDateState() {
+    state.date = dateInput.value || "";
+    state.dateType = dayTypeOf(state.date);
     $("fDate").classList.remove("err");
-  });
+    var badge = $("dayBadge");
+    if (badge) {
+      if (state.dateType) {
+        badge.hidden = false;
+        badge.className = "day-badge " + (state.dateType === "주말" ? "is-weekend" : "is-weekday");
+        badge.innerHTML = '<b>' + esc(dateLabel()) + '</b> · ' + state.dateType + ' → ' + state.dateType + ' 시간대만 고를 수 있어요';
+      } else {
+        badge.hidden = true;
+        badge.textContent = "";
+      }
+    }
+    correctSlotForDate();
+    renderPools();
+    refresh();
+  }
+  dateInput.addEventListener("change", applyDateState);
+  dateInput.addEventListener("input", applyDateState);
   $("nameInput").addEventListener("input", function (e) {
     state.name = e.target.value.trim();
     $("fName").classList.remove("err");
@@ -833,35 +932,38 @@ h1,h2,h3,p{margin:0}
   var ctaLink = $("ctaBtn");
   if (KAKAO_CHANNEL_URL) ctaLink.setAttribute("href", KAKAO_CHANNEL_URL);
 
+  // 신청 전 최종 검증 — 적힌 순서대로(과정 → 날짜 → 풀장 → 시간 → 날짜·요일 일치 → 성함)
+  function validateSelection() {
+    if (!state.courseId) return { msg: "과정을 먼저 골라 주세요.", field: null, section: "sec-course" };
+    if (!state.date) return { msg: "희망 날짜를 먼저 넣어 주세요.", field: "fDate", section: "sec-when" };
+    if (!state.dateType) return { msg: "희망 날짜를 다시 골라 주세요.", field: "fDate", section: "sec-when" };
+    if (!state.poolId) return { msg: "풀장을 골라 주세요.", field: null, section: "sec-pool" };
+    if (state.slotIdx == null) return { msg: "풀장 시간을 골라 주세요.", field: null, section: "sec-pool" };
+    var p = findPool(state.poolId);
+    var s = p && p.slots[state.slotIdx];
+    if (!s) return { msg: "풀장 시간을 다시 골라 주세요.", field: null, section: "sec-pool" };
+    // 날짜의 실제 요일과 시간대의 평일/주말 구분이 어긋나면 신청을 막는다
+    if (s.row && s.row !== state.dateType) {
+      return {
+        msg: "선택한 날짜 " + dateLabel() + "는 " + state.dateType + "인데 " + slotTitle(s) + " 시간대가 골라져 있어요. " + state.dateType + " 시간대로 다시 골라 주세요.",
+        field: null, section: "sec-pool"
+      };
+    }
+    if (!state.name) return { msg: "성함을 넣어 주세요.", field: "fName", section: "sec-when" };
+    return null;
+  }
+
   ctaLink.addEventListener("click", function (e) {
     msg.classList.remove("on");
 
-    if (!state.courseId) {
+    var bad = validateSelection();
+    if (bad) {
       e.preventDefault();
-      fail("과정을 먼저 골라 주세요.", null);
-      document.getElementById("sec-course").scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
-    }
-    if (!state.poolId) {
-      e.preventDefault();
-      fail("풀장을 골라 주세요.", null);
-      document.getElementById("sec-pool").scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
-    }
-    if (state.slotIdx == null) {
-      e.preventDefault();
-      fail("풀장 시간을 골라 주세요.", null);
-      document.getElementById("sec-pool").scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
-    }
-    if (!state.date) {
-      e.preventDefault();
-      fail("희망 날짜를 넣어 주세요.", "fDate");
-      return;
-    }
-    if (!state.name) {
-      e.preventDefault();
-      fail("성함을 넣어 주세요.", "fName");
+      fail(bad.msg, bad.field);
+      if (!bad.field && bad.section) {
+        var sec = document.getElementById(bad.section);
+        if (sec) sec.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
       return;
     }
 
@@ -879,6 +981,9 @@ h1,h2,h3,p{margin:0}
   renderCourses();
   renderPools();
   refresh();
+
+  // 자동 점검용 — 날짜·요일 판별과 최종 검증을 밖에서도 확인할 수 있게 둔다(읽기·검증만; 값은 화면으로 바꾼다)
+  window.SFD_APPLY = { state: state, dayTypeOf: dayTypeOf, validateSelection: validateSelection };
 })();
 </script>
 </body>
