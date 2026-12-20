@@ -1392,6 +1392,21 @@ svg {
 .cal-cell.is-selected.is-today { box-shadow: 0 8px 16px rgba(10, 74, 99, 0.28); }
 .cal-cell.is-selected .cal-dots i { background: rgba(255, 255, 255, 0.9) !important; }
 
+/* 여러 날 투어 기간 — 점 대신 날짜 칸을 가로질러 잇는 선 (v1.8.14) */
+.cal-tour-bar {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: 4px;
+  height: 4px;
+  pointer-events: none;
+}
+
+.cal-tour-bar.is-start { left: 5px; border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
+.cal-tour-bar.is-end { right: 5px; border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
+.cal-cell.has-tour-bar .cal-dots { bottom: 12px; }
+.cal-cell.is-selected .cal-tour-bar { background: rgba(255, 255, 255, 0.9) !important; }
+
 .day-head {
   display: flex;
   align-items: baseline;
