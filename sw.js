@@ -11,7 +11,7 @@
    · 같은 파일을 '버전 없는 주소'와 '버전 주소'로 두 번 받지 않는다 — 설치 전송량이 절반이 된다.
    · cache.addAll 은 한 파일만 404 여도 전부 버리므로, 파일별로 받아 하나가 빠져도 나머지는 남긴다.
 */
-const VERSION = "1.8.12";
+const VERSION = "1.8.13";
 const CACHE_NAME = "sunday-freediving-" + VERSION;
 
 // index.html 이 요청하는 주소와 정확히 같은 주소를 미리 받아 둔다 (?v= 가 캐시 키에 들어간다)

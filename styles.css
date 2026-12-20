@@ -6493,6 +6493,104 @@ svg {
 }
 .chat-readonly[hidden] { display: none !important; }
 
+/* 채팅 화면 위로 시트가 뜨도록 (v1.8.13 수업채팅 회원 초대) */
+.chat-screen:not([hidden]) ~ .sheet-backdrop { z-index: 250; }
+.chat-screen:not([hidden]) ~ .sheet { z-index: 260; }
+
+/* 수업채팅 회원 초대 (v1.8.13) — 채팅방 상단 버튼과 초대 시트 */
+.chat-invite-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-invite-btn[hidden] { display: none !important; }
+.chat-invite-btn:active { background: var(--surface-3); }
+.ci-warn {
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  border: 1px solid rgba(217, 83, 79, 0.28);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-weight: 600;
+}
+.ci-warn code { font-family: var(--mono); font-size: 11.5px; }
+.ci-sec { margin-bottom: 16px; }
+.ci-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.ci-sec-head b { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.ci-sec-head span { font-size: 11.5px; font-weight: 650; color: var(--ink-3); }
+.ci-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ci-search {
+  width: 100%;
+  height: 42px;
+  margin-bottom: 8px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 16px;
+}
+.ci-list { display: flex; flex-direction: column; gap: 6px; }
+.ci-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ci-row[hidden] { display: none !important; }
+.ci-who { min-width: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.ci-who b { font-size: 14px; font-weight: 750; color: var(--ink); }
+.ci-note { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.ci-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 10px;
+  background: var(--teal);
+  color: #111318;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ci-btn.is-remove {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line-strong);
+}
+.ci-btn[disabled] { opacity: 0.45; cursor: default; }
+.ci-state { flex: none; font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
+.ci-state.is-in { color: var(--teal); }
+
 /* =========================================================
    채팅 화면 앞단 — 단체채팅 메인 · 수업채팅 목록 (v1.8.10)
    ========================================================= */

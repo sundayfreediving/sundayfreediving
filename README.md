@@ -968,3 +968,32 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - `deepstation_reservations` (`schedule_id`, `rez_id` unique, `class_date`, `time_text`, `memo`) — 로그인 사용자 읽기, 쓰기는 함수(service role)만.
 - `deepstation_pledges` (`rez_id`, `user_id`, 이름·연락처·생년월일·성별·레벨, `status`, `http_status`, `response_note`, `submitted_at`) — 본인/강사만 읽기, 쓰기는 함수만. `(rez_id, user_id)` 유니크로 한 사람 한 번.
 - 마이그레이션: `supabase/migration-v1.8.7.sql` (여러 번 실행해도 안전)
+
+---
+
+## 19. 수업채팅 참여 권한과 강사 초대 (v1.8.13)
+
+수업채팅(일정별 채팅방)은 이제 **수업 신청을 마친 사람과 강사가 초대한 사람만** 들어갈 수 있습니다.
+
+**참여 권한 (앱 `isMyChatSession` · DB `is_schedule_participant`)**
+- 강사(관리자 계정): 모든 수업채팅.
+- 교육생: 그 일정에 ① 앱으로 수업 신청(`schedule_registrations`) ② 일정 제목에 이름이 있는 확정 수강생 ③ 강사가 초대(`chat_room_invites`) — 셋 중 하나일 때만.
+- **같은 날짜·시간·장소의 다른 일정 참여자를 자동으로 끌어오던 규칙은 없앴습니다.**
+- 참여자가 아닌 수업은 채팅 탭 목록에도, 수업일정 카드의 `수업채팅` 버튼에도 **그리지 않습니다**(흐리게 두지 않고 아예 숨김).
+- 수업이 끝난(`closes_at` 경과) 채팅방은 **읽기 전용**입니다. 참여자·초대받은 사람·강사는 그대로 볼 수 있고 쓰기만 막힙니다(지난 수업 열람 정책은 `chat_room_readable` 한 곳).
+
+**강사 초대 UI**
+- 채팅방 상단 `👥 초대`(강사에게만 보임) → 회원 검색 → `초대` / `해제`.
+- 초대할 수 있는 회원: 앱에 로그인한 적이 있는 회원(`student_courses.user_id` 또는 `schedule_registrations.user_id`).
+- 이미 신청 완료된 회원은 `신청 완료 · 이미 참여`로 표시됩니다.
+
+**데이터 · RPC (`supabase/migration-v1.8.13.sql`)**
+- `chat_room_invites` (`schedule_id`, `user_id`, `invited_by`, `created_at`; `(schedule_id, user_id)` 유니크) — 본인 행 또는 강사만 읽기(RLS).
+- `chat_room_invite_add(p_schedule_id, p_user_id)` / `chat_room_invite_remove(p_schedule_id, p_user_id)` — 강사 전용.
+- `is_schedule_participant` · `chat_room_readable` · `chat_room_writable` · `ensure_session_chat_room` 를 새 규칙으로 교체(여러 번 실행해도 안전).
+
+## 공개 수업신청 페이지 (`/apply/`) — 날짜 먼저 · 요일 검증 (v1.8.13)
+
+- 순서를 `1 과정 → 2 희망 날짜·연락처 → 3 풀장·시간`으로 바꿨습니다.
+- 선택한 날짜의 실제 요일(토·일=주말, 월~금=평일)을 판별해 잠실 풀장의 평일/주말 시간대를 그 줄만 보여 줍니다. 딥스테이션·기타는 평일·주말 공통이고, 고른 날의 입장료가 표시됩니다.
+- 날짜를 바꿔 평일/주말이 어긋나면 같은 이름의 시간대(1부·2부…)로 자동 보정하고, 그런 시간대가 없으면 선택을 비웁니다. 최종 신청 시에도 날짜 요일과 시간대 구분이 다르면 신청을 막습니다.

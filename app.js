@@ -359,6 +359,10 @@
     previewAsStudent: false,
     previewStudentId: "",
     registrations: [],
+    // 수업채팅 강사 초대 (v1.8.13) — 내가 초대받은 일정 id 맵. chatInvitesReady=false 면 DB 미적용
+    chatInvites: {},
+    chatInvitesAt: 0,
+    chatInvitesReady: true,
     history: [],
     logbook: [],
     logFilter: "ALL",
@@ -883,6 +887,8 @@
       // 부팅에서 방금 받아온 신청 목록이 있으면 같은 요청을 한 번 더 보내지 않는다 (v1.7.1)
       if (state.registrationsAt && Date.now() - state.registrationsAt < 10000) refreshScheduleViews();
       else refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
+      // 강사 초대받은 수업채팅 목록 (v1.8.13) — 명단이 바뀔 수 있으니 로그인 때마다 받아 온다
+      refreshChatInvites().then(function () { refreshScheduleViews(); }).catch(function () {});
     }
     // 교육 화면은 eduLoad 가 새 데이터를 받은 뒤 한 번만 그린다 (v1.8.1).
     //  · 아직 아무것도 못 그린 상태(로그인 안내·불러오는 중)면 지금 그려 준다.
@@ -911,6 +917,8 @@
     account.email = "";
     account.lastSyncAt = 0;
     account.lastError = "";
+    state.chatInvites = {};
+    state.chatInvitesAt = 0;
     updateAccountPill();
     if (reload) location.reload();
     else reloadPersonalState();
@@ -1503,6 +1511,7 @@
   var chatSendBtnEl = $("#chatSendBtn");
   var chatReadonlyEl = $("#chatReadonly");
   var chatCloseBtn = $("#chatCloseBtn");
+  var chatInviteBtnEl = $("#chatInviteBtn");
 
   var chat = {
     open: false,
@@ -1580,6 +1589,8 @@
   function chatUpdateChrome() {
     var room = chat.room;
     if (!room) return;
+    // 강사 전용 — 수업채팅방 상단의 '회원 초대' 버튼 (v1.8.13)
+    if (chatInviteBtnEl) chatInviteBtnEl.hidden = !(isAdminView() && room.room_type === "session" && room.schedule_id);
     chatTitleEl.textContent = room.room_type === "global" ? "단체채팅" : (room.title || "수업채팅");
     if (room.room_type === "global") {
       chatSubEl.textContent = "교육생 · 강사 모두 함께하는 단체채팅";
@@ -1645,11 +1656,23 @@
     return nameKey(String(prefs.nickname || "").trim());
   }
 
-  // 내가 들어갈 수 있는 수업채팅인지 — 강사는 전부, 교육생은 ① 앱 신청 ② 일정 제목에 내 이름 ③ 같은 슬롯(날짜·시간·장소) 일정
+  // 내가 들어갈 수 있는 수업채팅인지 (v1.8.13)
+  //  · 강사(관리자)는 모든 수업채팅
+  //  · 교육생은 그 일정에 ① 앱으로 수업 신청(schedule_registrations)
+  //    ② 일정 제목에 내 이름(확정 수강생) ③ 강사가 초대(chat_room_invites)
+  //    중 하나일 때만 — 같은 날짜·시간·장소의 다른 일정 참여자를 자동으로 끌어오던 규칙은 없앴다.
+  //  · 참여자가 아닌 수업은 채팅 탭 목록에도, 수업일정 카드의 수업채팅 버튼에도 그리지 않는다(renderDay).
+  //  · 수업이 끝난 뒤(closes_at 경과)에도 참여자·초대받은 사람·강사는 그대로 볼 수 있고
+  //    쓰기만 막힌다(읽기 전용) — DB chat_room_readable / chat_room_writable 과 같은 규칙.
+  function isChatInvited(scheduleId) {
+    return !!(scheduleId && state.chatInvites[String(scheduleId)]);
+  }
+
   function isMyChatSession(s) {
     if (!s) return false;
     if (state.isAdmin) return true;
     if (!account.userId) return false;
+    if (isChatInvited(s.id)) return true;
     if (myRegistration(s.id)) return true;
     var head = headcountOf(s);
     if (head.list.some(function (p) { return p.isMine; })) return true;
@@ -1658,8 +1681,38 @@
     return head.titleNames.some(function (n) { return nameKey(n) === my; });
   }
 
-  function chatSessionSlot(s) {
-    return [s.class_date || "", String(s.start_time || "").trim(), String(s.location || "").trim()].join("|");
+  // 내가 강사 초대를 받은 일정 목록 (v1.8.13) — chat_room_invites 는 본인 행만 읽힌다(RLS)
+  var chatInvitesPromise = null;
+  async function refreshChatInvites() {
+    if (!useCloud() || !sb || !account.userId) {
+      state.chatInvites = {};
+      state.chatInvitesAt = 0;
+      return;
+    }
+    if (chatInvitesPromise) return chatInvitesPromise;
+    chatInvitesPromise = (async function () {
+      try {
+        var res = await sb.from("chat_room_invites")
+          .select("schedule_id,user_id")
+          .eq("user_id", account.userId);
+        if (res.error) throw res.error;
+        var map = {};
+        (res.data || []).forEach(function (row) {
+          if (row && row.schedule_id) map[String(row.schedule_id)] = true;
+        });
+        state.chatInvites = map;
+        state.chatInvitesReady = true;
+        state.chatInvitesAt = Date.now();
+      } catch (err) {
+        // migration-v1.8.13.sql 을 아직 적용하지 않아 테이블이 없을 때 등 — 초대 없음으로 동작한다
+        state.chatInvites = {};
+        state.chatInvitesReady = false;
+        console.warn("[SFD] 수업채팅 초대 목록을 불러오지 못했습니다:", errText(err));
+      } finally {
+        chatInvitesPromise = null;
+      }
+    })();
+    return chatInvitesPromise;
   }
 
   function myChatSessions() {
@@ -1672,15 +1725,7 @@
       if (!d) return;
       (d >= today ? upcoming : past).push(s);
     });
-    var pool = upcoming.concat(past.slice(-30));
-    var mine = pool.filter(isMyChatSession);
-    var slots = {};
-    mine.forEach(function (s) { slots[chatSessionSlot(s)] = true; });
-    pool.forEach(function (s) {
-      if (mine.indexOf(s) >= 0) return;
-      if (slots[chatSessionSlot(s)]) mine.push(s);
-    });
-    return mine;
+    return upcoming.concat(past.slice(-30)).filter(isMyChatSession);
   }
 
   function chatLobbyRowHtml(s) {
@@ -2063,6 +2108,199 @@
     } catch (err) {
       console.error(err);
       toast("삭제하지 못했어요: " + errText(err));
+    }
+  }
+
+  // ---------- 강사: 수업채팅 회원 초대 (v1.8.13) ----------
+  //  · chat_room_invites(schedule_id, user_id) 에 행이 있으면 그 회원도 그 수업채팅에 들어올 수 있다.
+  //  · 수업 신청 완료자(schedule_registrations·제목 이름)는 초대 없이도 이미 들어올 수 있다.
+  //  · 초대·해제는 강사만 — DB RPC chat_room_invite_add / chat_room_invite_remove (migration-v1.8.13.sql)
+  var chatInvite = { scheduleId: "", members: [], invited: {}, missingDb: false, busy: false, query: "" };
+
+  function chatInviteIsMissingDb(err) {
+    var m = errText(err);
+    return /chat_room_invites|does not exist|schema cache|Could not find the table/i.test(m);
+  }
+
+  // 일정 하나의 초대 현황 + 초대할 수 있는 회원 목록을 불러온다
+  async function chatInviteLoad(scheduleId) {
+    var out = { invited: {}, members: [], missingDb: false };
+    if (!useCloud() || !sb) return out;
+    var rInv = await sb.from("chat_room_invites")
+      .select("schedule_id,user_id,created_at")
+      .eq("schedule_id", scheduleId);
+    if (rInv.error) {
+      if (chatInviteIsMissingDb(rInv.error)) out.missingDb = true;
+      else console.warn("[SFD] 수업채팅 초대 목록 조회 실패", rInv.error);
+    } else {
+      (rInv.data || []).forEach(function (row) {
+        if (row && row.user_id) out.invited[String(row.user_id)] = row.created_at || true;
+      });
+    }
+    // 회원 후보 — 과정 등록 명단(student_courses) + 일정 신청자(schedule_registrations) 중 계정(user_id)이 있는 사람
+    var rStu = await sb.from("student_courses").select("id,user_id,student_name,email,level");
+    if (rStu && rStu.error) console.warn("[SFD] 초대 후보 명단 조회 실패", rStu.error);
+    var people = {};
+    function add(uid, name, note) {
+      if (!uid) return;
+      var k = String(uid);
+      if (k === String(account.userId || "")) return;   // 강사 본인은 제외
+      if (!people[k]) people[k] = { userId: k, name: "", note: "" };
+      if (name && !people[k].name) people[k].name = String(name).trim();
+      if (note && !people[k].note) people[k].note = String(note).trim();
+    }
+    ((rStu && rStu.data) || []).forEach(function (st) {
+      if (!st || !st.user_id) return;
+      add(st.user_id, st.student_name, st.level || "");
+    });
+    (state.registrations || []).forEach(function (r) {
+      if (r && r.user_id) add(r.user_id, r.name, "");
+    });
+    Object.keys(people).forEach(function (k) {
+      if (!people[k].name) people[k].name = "회원";
+      out.members.push(people[k]);
+    });
+    out.members.sort(function (a, b) { return a.name.localeCompare(b.name, "ko"); });
+    return out;
+  }
+
+  function chatInviteAlreadyIn(userId) {
+    // 이 일정에 이미 신청으로 참여 중인 회원인지
+    var uid = String(userId);
+    return registrationsOf(chatInvite.scheduleId).some(function (r) { return String(r.user_id) === uid; });
+  }
+
+  function chatInviteSheetHtml() {
+    var sid = chatInvite.scheduleId;
+    var s = state.schedules.filter(function (x) { return x.id === sid; })[0] || {};
+    var invitedIds = Object.keys(chatInvite.invited);
+    var dis = chatInvite.missingDb ? " disabled" : "";
+
+    var html = '<p class="sheet-text"><b>' + esc(s.title || "수업") + '</b> 수업채팅에 초대할 회원을 골라 주세요.<br>'
+      + '수업 신청 완료자와 초대한 회원만 이 수업채팅을 볼 수 있고, 수업이 끝난 뒤에는 읽기 전용으로 볼 수 있어요.</p>';
+
+    if (chatInvite.missingDb) {
+      html += '<p class="ci-warn">⚠️ 서버(DB)에 초대 기능이 아직 설치되지 않았어요.<br>'
+        + '<code>supabase/migration-v1.8.13.sql</code> 을 적용하면 초대·해제를 쓸 수 있어요.</p>';
+    }
+
+    html += '<div class="ci-sec"><div class="ci-sec-head"><b>초대한 회원</b><span>' + invitedIds.length + '명</span></div>';
+    if (!invitedIds.length) {
+      html += '<p class="ci-empty">아직 초대한 회원이 없어요.</p>';
+    } else {
+      html += '<div class="ci-list">' + invitedIds.map(function (uid) {
+        var m = chatInvite.members.filter(function (x) { return x.userId === uid; })[0];
+        var nm = m ? m.name : "회원";
+        var note = m && m.note ? '<span class="ci-note">' + esc(m.note) + '</span>' : "";
+        return '<div class="ci-row"><span class="ci-who"><b>' + esc(nm) + '</b>' + note + '</span>'
+          + '<button type="button" class="ci-btn is-remove" data-ci-remove="' + esc(uid) + '"' + dis + '>해제</button></div>';
+      }).join("") + '</div>';
+    }
+    html += '</div>';
+
+    html += '<div class="ci-sec"><div class="ci-sec-head"><b>초대할 회원</b><span>' + chatInvite.members.length + '명</span></div>'
+      + '<input type="search" id="ciSearch" class="ci-search" placeholder="이름 검색" autocomplete="off" value="' + esc(chatInvite.query) + '">'
+      + '<div class="ci-list" id="ciCandList">';
+    if (!chatInvite.members.length) {
+      html += '<p class="ci-empty">초대할 수 있는 회원이 없어요. 앱에 한 번이라도 로그인한 회원만 초대할 수 있어요.</p>';
+    } else {
+      chatInvite.members.forEach(function (m) {
+        var note = m.note ? '<span class="ci-note">' + esc(m.note) + '</span>' : "";
+        var btn;
+        if (chatInvite.invited[m.userId]) {
+          btn = '<span class="ci-state is-in">초대됨</span>';
+        } else if (chatInviteAlreadyIn(m.userId)) {
+          btn = '<span class="ci-state">신청 완료 · 이미 참여</span>';
+        } else {
+          btn = '<button type="button" class="ci-btn" data-ci-add="' + esc(m.userId) + '"' + dis + '>초대</button>';
+        }
+        html += '<div class="ci-row" data-ci-name="' + esc(m.name) + '">'
+          + '<span class="ci-who"><b>' + esc(m.name) + '</b>' + note + '</span>' + btn + '</div>';
+      });
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  function chatInviteFilter() {
+    var q = chatInvite.query.trim().toLowerCase();
+    $$("#ciCandList .ci-row").forEach(function (row) {
+      var name = String(row.getAttribute("data-ci-name") || "").toLowerCase();
+      row.hidden = !!q && name.indexOf(q) < 0;
+    });
+  }
+
+  function renderChatInviteSheet() {
+    var wrap = $("#ciWrap");
+    if (!wrap) return;
+    wrap.innerHTML = chatInviteSheetHtml();
+    chatInviteFilter();
+  }
+
+  async function openChatInviteSheet() {
+    var room = chat.room;
+    if (!room || room.room_type !== "session" || !room.schedule_id) return;
+    if (!isAdminView()) return;
+    var sid = String(room.schedule_id);
+    chatInvite.scheduleId = sid;
+    chatInvite.invited = {};
+    chatInvite.members = [];
+    chatInvite.missingDb = false;
+    chatInvite.query = "";
+    chatInvite.busy = false;
+    openSheet("수업채팅 회원 초대", '<div id="ciWrap"><p class="ci-empty">불러오는 중…</p></div>');
+    try {
+      var data = await chatInviteLoad(sid);
+      if (chatInvite.scheduleId !== sid) return;
+      chatInvite.invited = data.invited;
+      chatInvite.members = data.members;
+      chatInvite.missingDb = data.missingDb;
+    } catch (err) {
+      console.warn("[SFD] 수업채팅 초대 화면 불러오기 실패", err);
+      chatInvite.missingDb = chatInviteIsMissingDb(err);
+    }
+    renderChatInviteSheet();
+  }
+
+  async function chatInviteAdd(userId) {
+    userId = String(userId || "");
+    if (!userId || chatInvite.busy || chatInvite.missingDb) return;
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    chatInvite.busy = true;
+    try {
+      var res = await sb.rpc("chat_room_invite_add", { p_schedule_id: chatInvite.scheduleId, p_user_id: userId });
+      if (res.error) throw res.error;
+      chatInvite.invited[userId] = new Date().toISOString();
+      var m = chatInvite.members.filter(function (x) { return x.userId === userId; })[0];
+      toast((m ? m.name + "님을 " : "") + "수업채팅에 초대했어요.");
+    } catch (err) {
+      console.error(err);
+      if (chatInviteIsMissingDb(err)) chatInvite.missingDb = true;
+      toast(chatInvite.missingDb ? "초대 기능이 서버에 아직 설치되지 않았어요 (migration-v1.8.13.sql 필요)" : "초대하지 못했어요: " + errText(err));
+    } finally {
+      chatInvite.busy = false;
+      renderChatInviteSheet();
+    }
+  }
+
+  async function chatInviteRemove(userId) {
+    userId = String(userId || "");
+    if (!userId || chatInvite.busy || chatInvite.missingDb) return;
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    chatInvite.busy = true;
+    try {
+      var res = await sb.rpc("chat_room_invite_remove", { p_schedule_id: chatInvite.scheduleId, p_user_id: userId });
+      if (res.error) throw res.error;
+      delete chatInvite.invited[userId];
+      var m = chatInvite.members.filter(function (x) { return x.userId === userId; })[0];
+      toast((m ? m.name + "님 " : "") + "초대를 해제했어요.");
+    } catch (err) {
+      console.error(err);
+      if (chatInviteIsMissingDb(err)) chatInvite.missingDb = true;
+      toast(chatInvite.missingDb ? "초대 기능이 서버에 아직 설치되지 않았어요 (migration-v1.8.13.sql 필요)" : "초대를 해제하지 못했어요: " + errText(err));
+    } finally {
+      chatInvite.busy = false;
+      renderChatInviteSheet();
     }
   }
 
@@ -2736,7 +2974,8 @@
         + '</div>'
         + dsCardHtml(s)
         + (notes ? '<p class="event-notes">' + esc(notes) + '</p>' : '')
-        + sessionChatHtml(s)
+        // 수업채팅은 내가 참여(신청·제목 이름·초대)하는 수업에만 버튼을 그린다 — 아니면 아예 없음 (v1.8.13)
+        + (isMyChatSession(s) ? sessionChatHtml(s) : '')
         + '<div class="event-signup">'
         + '<div class="reg-line"><span class="reg-count">' + esc(seat) + '</span>'
         + (namesHtml ? '<span class="reg-names">' + namesHtml + '</span>' : '')
@@ -8632,7 +8871,7 @@
       + '<div class="pl-row"><span class="pl-label">휴대폰번호</span>'
       + '<input id="dsHp" type="tel" maxlength="24" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="' + esc(f.hp) + '"></div>'
       + '<div class="pl-row"><span class="pl-label">생년월일</span>'
-      + '<input id="dsBirth" type="text" maxlength="20" inputmode="numeric" placeholder="1991-10-05" value="' + esc(f.birth) + '"></div>'
+      + '<input id="dsBirth" type="text" maxlength="20" inputmode="numeric" placeholder="YYYY-MM-DD" value="' + esc(f.birth) + '"></div>'
       + '<div class="pl-row"><span class="pl-label">성별</span>'
       + '<select id="dsSex"><option value="">선택</option>' + dsSexOptions(f.sex) + '</select></div>'
       + '<div class="pl-row"><span class="pl-label">라이선스 레벨</span>'
@@ -8988,7 +9227,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (name === "schedule") {
       if (useCloud() && sb && state.cloudReady) {
-        refreshRegistrations().then(function () { refreshScheduleViews(); }).catch(function () {});
+        Promise.all([refreshRegistrations(), refreshChatInvites()]).then(function () { refreshScheduleViews(); }).catch(function () {});
       } else {
         refreshScheduleViews();
       }
@@ -9001,7 +9240,7 @@
       // 채팅 탭 — 단체채팅이 기본 화면, 수업채팅 목록을 다시 그린다 (v1.8.10)
       setChatSeg(chatLobby.seg);
       if (useCloud() && sb && state.cloudReady) {
-        refreshRegistrations().then(function () { renderChatLobby(); }).catch(function () {});
+        Promise.all([refreshRegistrations(), refreshChatInvites()]).then(function () { renderChatLobby(); }).catch(function () {});
       }
     }
     if (name === "edu") {
@@ -9305,6 +9544,22 @@
     }
     setChatSeg(chatLobby.seg);
     if (chatCloseBtn) chatCloseBtn.addEventListener("click", closeChat);
+    if (chatInviteBtnEl) chatInviteBtnEl.addEventListener("click", function () { openChatInviteSheet(); });
+    // 수업채팅 회원 초대 시트 (v1.8.13) — 시트 본문은 열 때마다 새로 그려지므로 본문에 위임한다
+    if (sheetBodyEl) {
+      sheetBodyEl.addEventListener("click", function (e) {
+        var addBtn = e.target.closest("[data-ci-add]");
+        if (addBtn) { chatInviteAdd(addBtn.getAttribute("data-ci-add")); return; }
+        var rmBtn = e.target.closest("[data-ci-remove]");
+        if (rmBtn) { chatInviteRemove(rmBtn.getAttribute("data-ci-remove")); }
+      });
+      sheetBodyEl.addEventListener("input", function (e) {
+        if (e.target && e.target.id === "ciSearch") {
+          chatInvite.query = e.target.value || "";
+          chatInviteFilter();
+        }
+      });
+    }
     if (chatFormEl) chatFormEl.addEventListener("submit", function (e) { e.preventDefault(); chatSend(); });
     if (chatInputEl) {
       chatInputEl.addEventListener("input", chatAutoGrow);
@@ -12041,7 +12296,8 @@
         return Promise.all([
           refreshSchedules({ silent: true }),
           refreshPosts({ silent: true }),
-          refreshRegistrations()
+          refreshRegistrations(),
+          refreshChatInvites()
         ]).then(function () { return { mode: "ok" }; });
       });
     })().then(function (result) {
