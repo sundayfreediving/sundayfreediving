@@ -180,10 +180,13 @@ h1,h2,h3,p{margin:0}
 .slot-row{display:grid;gap:6px}
 .slot-row-t{font-size:11.5px;font-weight:800;letter-spacing:.04em;color:var(--gold);display:flex;align-items:center;gap:7px}
 .slot-row-t::after{content:"";flex:1 1 auto;height:1px;background:var(--line-2);opacity:.7}
-.slot-chips{display:flex;flex-wrap:wrap;gap:7px}
-.slot-chip{border:1.5px solid var(--line-2);border-radius:10px;padding:8px 11px;font-size:12.5px;background:var(--surface);
-  color:var(--ink-2);line-height:1.3;text-align:left}
-.slot-chip b{display:block;font-size:12.5px;color:var(--ink);font-weight:700}
+.slot-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slot-chips.is-single{display:flex;flex-wrap:wrap}
+.slot-chip{border:1.5px solid var(--line-2);border-radius:10px;padding:7px 5px;font-size:11.5px;background:var(--surface);
+  color:var(--ink-2);line-height:1.3;text-align:center;white-space:nowrap}
+.slot-chips.is-single .slot-chip{padding:8px 12px;text-align:left}
+.slot-chip b{display:block;font-size:12px;color:var(--ink);font-weight:700}
+@media (max-width:360px){.slot-chip{font-size:10.5px;padding:7px 3px}.slot-chip b{font-size:11.5px}}
 .slot-chip.is-on{border-color:var(--gold-bright);background:var(--gold-bright)}
 .slot-chip.is-on b,.slot-chip.is-on{color:#231a00}
 .slot-need-date{margin:0;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line-2);
@@ -629,7 +632,7 @@ h1,h2,h3,p{margin:0}
     rows.forEach(function (r) {
       h += '<div class="slot-row">';
       if (r.label) h += '<b class="slot-row-t">' + esc(r.label) + '</b>';
-      h += '<div class="slot-chips">';
+      h += '<div class="slot-chips' + (r.items.length === 1 ? ' is-single' : '') + '">';
       r.items.forEach(function (o) {
         var sel = o.i === state.slotIdx;
         h += '<button type="button" class="slot-chip' + (sel ? " is-on" : "") + '" data-slot="' + o.i + '" aria-pressed="' + (sel ? "true" : "false") + '">' +
