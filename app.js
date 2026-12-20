@@ -30,6 +30,27 @@
     "기타": "#78899a"
   };
 
+  // ---------- 여러 날 투어 (v1.8.14) ----------
+  //  구글 `수업일정`의 종일 투어는 gcal-sync 가 시작일(DTSTART)만 schedules 에 넣는다.
+  //  여기에는 구글 캘린더에 적힌 기간을 첫날~마지막 날(마지막 날 포함)로 적는다.
+  //  이 기간 동안 달력에는 점 대신 선(막대)으로 잇고, 기간의 모든 날 일정 목록에 투어를 보여 준다.
+  //  기간이 비었거나 끝이 시작보다 앞이면 선을 긋지 않고 시작일의 점으로만 둔다.
+  var TOUR_SPANS = [
+    { title: "마나도 투어", start: "2026-12-23", end: "2026-12-27" }
+  ];
+
+  function tourSpanOf(s) {
+    if (!s || !s.class_date) return null;
+    for (var i = 0; i < TOUR_SPANS.length; i++) {
+      var sp = TOUR_SPANS[i];
+      if (sp.start !== s.class_date) continue;
+      if (String(sp.title || "").replace(/\s+/g, "") !== String(s.title || "").replace(/\s+/g, "")) continue;
+      if (!sp.end || sp.end <= sp.start) return null;
+      return sp;
+    }
+    return null;
+  }
+
   // ---------- 짧은 유틸 ----------
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -2860,7 +2881,14 @@
   var addScheduleBtn = $("#addScheduleBtn");
 
   function eventsOn(key) {
-    return state.schedules.filter(function (s) { return s.class_date === key; });
+    var list = state.schedules.filter(function (s) { return s.class_date === key; });
+    // 여러 날 투어는 기간의 모든 날에 같은 일정으로 보여 준다 (v1.8.14)
+    state.schedules.forEach(function (s) {
+      if (s.class_date === key) return;
+      var span = tourSpanOf(s);
+      if (span && key > span.start && key <= span.end) list.push(s);
+    });
+    return list;
   }
 
   function renderCalendar() {
@@ -2874,8 +2902,24 @@
     var cells = Math.ceil((offset + days) / 7) * 7;
     var counts = {};
     var levelsByDate = {};
+    var barsByDate = {};
     state.schedules.forEach(function (s) {
       if (!s.class_date) return;
+      var span = tourSpanOf(s);
+      if (span) {
+        // 여러 날 투어 — 기간의 모든 날에 세고, 달력에는 점 대신 기간을 잇는 선으로 그린다 (v1.8.14)
+        for (var d = keyToDate(span.start); dateKey(d) <= span.end; d = addDays(d, 1)) {
+          var k = dateKey(d);
+          counts[k] = (counts[k] || 0) + 1;
+          if (!barsByDate[k]) barsByDate[k] = [];
+          barsByDate[k].push({
+            start: k === span.start || d.getDay() === 0,
+            end: k === span.end || d.getDay() === 6,
+            color: LEVEL_COLORS["투어"] || "#2563eb"
+          });
+        }
+        return;
+      }
       counts[s.class_date] = (counts[s.class_date] || 0) + 1;
       if (!levelsByDate[s.class_date]) levelsByDate[s.class_date] = [];
       levelsByDate[s.class_date].push(s.level || "기타");
@@ -2897,6 +2941,7 @@
       if (isToday) cls += " is-today";
       if (key === state.selected) cls += " is-selected";
       if (counts[key]) cls += " has-events";
+      if (barsByDate[key]) cls += " has-tour-bar";
       var label = (m + 1) + "월 " + dayNum + "일 " + WEEK[dow] + "요일" + (isToday ? " 오늘" : "") + (counts[key] ? ", 수업 " + counts[key] + "개" : "");
       var todayTag = isToday ? '<span class="cal-today-tag">오늘</span>' : "";
       var dots = "";
@@ -2905,8 +2950,16 @@
           return '<i style="background:' + (LEVEL_COLORS[lv] || LEVEL_COLORS["기타"]) + '"></i>';
         }).join("") + '</span>';
       }
+      // 여러 날 투어 기간 — 날짜 칸 아래에 선을 이어 그린다. 주가 바뀌면(일요일 시작·토요일 끝) 끊어서 새 선을 그린다.
+      var bars = "";
+      if (barsByDate[key]) {
+        bars = barsByDate[key].map(function (b) {
+          return '<span class="cal-tour-bar' + (b.start ? " is-start" : "") + (b.end ? " is-end" : "")
+            + '" style="background:' + b.color + '" aria-hidden="true"></span>';
+        }).join("");
+      }
       html += '<button type="button" class="' + cls + '" data-key="' + key + '" '
-        + 'aria-pressed="' + (key === state.selected) + '" aria-label="' + esc(label) + '">' + dayNum + todayTag + dots + '</button>';
+        + 'aria-pressed="' + (key === state.selected) + '" aria-label="' + esc(label) + '">' + dayNum + todayTag + dots + bars + '</button>';
     }
     calGridEl.innerHTML = html;
   }

@@ -17,5 +17,5 @@ window.SFD_CONFIG = {
   //    (예: printf '%s' 'someone@example.com' | sha256sum)
   ADMIN_EMAIL_SHA256: "938197327883a9ba32df01e3897fbcf5f02ee32b95f2ff8cacc042ae6d23aae0",
 
-  APP_VERSION: "1.8.13"
+  APP_VERSION: "1.8.14"
 };
