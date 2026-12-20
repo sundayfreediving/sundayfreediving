@@ -188,8 +188,6 @@ h1,h2,h3,p{margin:0}
 .slot-chip.is-on b,.slot-chip.is-on{color:#231a00}
 .slot-need-date{margin:0;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line-2);
   font-size:12.5px;color:var(--ink-2);line-height:1.55;text-align:center}
-.pool-txt span.pool-fee-day{display:inline-block;font-size:12px;font-weight:800;color:#231a00;background:var(--gold-bright);
-  border-radius:6px;padding:3px 8px;margin-top:6px;letter-spacing:-.01em}
 /* 선택한 날짜의 요일(주말/평일) 안내 */
 .day-badge{margin:8px 0 0;padding:8px 11px;border-radius:10px;font-size:12.5px;font-weight:700;line-height:1.45;
   color:var(--ink);background:var(--surface-2);border:1px solid var(--line-2)}
@@ -467,7 +465,6 @@ h1,h2,h3,p{margin:0}
     {
       id: "jamsil", name: "잠실 종합운동장 잠수풀장",
       fee: "입장료 평일 18,000원 · 주말 22,000원 (별도)",
-      feeBy: { "평일": "18,000원", "주말": "22,000원" },
       note: "매월 셋째 주 월요일 휴관",
       slots: [
         { row: "평일", label: "1부", time: "10:00–14:00" },
@@ -480,7 +477,6 @@ h1,h2,h3,p{margin:0}
     {
       id: "deep", name: "용인 딥스테이션",
       fee: "입장료 평일 48,000원 · 주말 66,000원 (별도)",
-      feeBy: { "평일": "48,000원", "주말": "66,000원" },
       slots: [
         { label: "1부", time: "08:00–11:00" },
         { label: "2부", time: "11:00–14:00" },
@@ -605,7 +601,6 @@ h1,h2,h3,p{margin:0}
         '<button type="button" class="pool-head" data-poolpick="' + p.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           '<span class="pool-txt"><b>' + esc(p.name) + '</b>' +
             '<span>' + esc(p.fee) + '</span>' +
-            (p.feeBy && state.dateType ? '<span class="pool-fee-day">이 날(' + esc(state.dateType) + ') 입장료 ' + esc(p.feeBy[state.dateType]) + ' (별도)</span>' : "") +
             (p.note ? '<span class="c-name-like">' + esc(p.note) + '</span>' : "") +
           '</span>' +
         '</button>';
