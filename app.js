@@ -8480,7 +8480,44 @@
     return raw && typeof raw === "object" ? raw : {};
   }
 
-  function dsPrefill() {
+  // 라이선스 레벨 자동 매핑 (v1.8.12)
+  //   · 서약서에는 본인 보유 자격이 아니라 **수강 중인 교육과정에서 한 단계 아래(−1)** 등급을 적는다.
+  //       AIDA1 · 체험 · AIDA2 과정 → 미자격자 / AIDA3 → AIDA2 / AIDA4 → AIDA3
+  //   · 자율연습·트레이닝처럼 과정이 아니거나 매핑할 코스가 없으면 기존 보유 라이센스,
+  //     그것도 없으면 기본값 '미자격자'로 안전하게 채운다.
+  var DS_LICENSE_DEFAULT = "미자격자";
+  var DS_COURSE_LICENSE_MAP = {
+    "AIDA1": "미자격자",
+    "체험": "미자격자",
+    "AIDA2": "미자격자",
+    "AIDA3": "AIDA2",
+    "AIDA4": "AIDA3"
+  };
+
+  // 코스 레벨 문자열을 표준 키로 정리한다 (예: "aida3", "AIDA3 어드밴스드" → "AIDA3", "체험" → "체험")
+  function dsCourseKey(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return "";
+    if (s.indexOf("체험") >= 0) return "체험";
+    var m = s.toUpperCase().match(/AIDA\s*[-_]?\s*([1-4])/);
+    return m ? "AIDA" + m[1] : "";
+  }
+
+  // 수강 중인 코스 기준 1단계 아래 라이선스. 매핑 대상 코스가 아니면 "".
+  function dsCourseLicense(raw) {
+    var key = dsCourseKey(raw);
+    return key && Object.prototype.hasOwnProperty.call(DS_COURSE_LICENSE_MAP, key) ? DS_COURSE_LICENSE_MAP[key] : "";
+  }
+
+  // 서약서에 채울 라이선스 레벨 — 매핑 실패·정보 누락 시 DS_LICENSE_DEFAULT 로 안전하게 떨어진다.
+  function dsPledgeLicense(courseLevel, heldLicense) {
+    var mapped = dsCourseLicense(courseLevel);
+    if (mapped) return mapped;
+    var held = String(heldLicense || "").trim();
+    return held || DS_LICENSE_DEFAULT;
+  }
+
+  function dsPrefill(schedule) {
     var stored = dsStoredProfile();
     var name = "";
     if (edu.course && edu.course.student_name) name = String(edu.course.student_name);
@@ -8491,7 +8528,7 @@
       if (med && med.payload && med.payload.birth) birth = String(med.payload.birth);
     }
     if (!birth) birth = String(lsGet("sfd.docBirth", "") || "");
-    var level = stored.license_level || (edu.course && edu.course.level) || "";
+    var level = dsPledgeLicense(schedule && schedule.level, stored.license_level);
     return {
       name: name,
       hp: String(stored.hp || ""),
@@ -8511,7 +8548,7 @@
 
   // 강사 미리보기 — 해당 일정 교육생 이름으로 채워 교육생 화면에 가깝게 보여 준다 (v1.8.8)
   function dsPreviewPrefill(schedule) {
-    var f = dsPrefill();
+    var f = dsPrefill(schedule);
     var who = "";
     if (schedule) {
       var people = headcountOf(schedule).list;
@@ -8523,7 +8560,8 @@
     f.name = who;
     // 다른 사람의 번호·생년월일이 남아 보이지 않게, 저장된 프로필이 같은 사람일 때만 그대로 둔다.
     if (!same) { f.hp = ""; f.birth = ""; f.sex = ""; }
-    f.license_level = String((schedule && schedule.level) || f.license_level || "");
+    // 과정 일정이면 과정 기준 −1 등급, 아니면 본인 프로필이 같은 사람일 때만 저장된 라이센스를 쓴다.
+    f.license_level = String(dsPledgeLicense(schedule && schedule.level, same ? stored.license_level : "") || "");
     return f;
   }
 
@@ -8534,7 +8572,7 @@
     ds.target = target;
     ds.preview = preview;
     var res = target.res;
-    var f = preview ? dsPreviewPrefill(target.schedule) : dsPrefill();
+    var f = preview ? dsPreviewPrefill(target.schedule) : dsPrefill(target.schedule);
     var when = (res.class_date ? longDate(res.class_date) : "") + (res.time_text ? " · " + res.time_text : "");
 
     pledgeSubEl.textContent = when || "이용 일정";
