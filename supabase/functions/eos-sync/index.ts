@@ -313,6 +313,19 @@ const VALUE_ITEM: Record<string, Record<string, string>> = {
   AIDA4: {}, // AIDA4 는 EOS 에 수치 입력칸이 없다
 };
 
+// v1.8.15 — 강사가 직접 "안 했다"고 확인한 항목은 EOS 클래스북에 체크가 남아 있어도 앱으로 가져오지 않는다.
+//   · EOS pull 은 OR 합집합이라 체크를 지울 수 없어, 이런 항목은 애초에 더하지 않도록 막는다.
+//   · 이메일 평문은 저장소에 두지 않는다 — SHA-256 해시로만 찾는다.
+//   · 2026-12-22 강사 확인: AIDA3 "50m tow"(50m 끌기, a3-d-13)는 하지 못했음 — EOS 세부항목엔 체크가 남아 있음.
+const PULL_HOLD: Record<string, string[]> = {
+  "2aa8d54eddf99baa885abfc1cc43efee7fe41857e9bafbf78cfb457ccf94c657": ["a3-d-13"],
+};
+async function pullHeldIds(email: string): Promise<Set<string>> {
+  const key = String(email || "").toLowerCase().trim();
+  if (!key) return new Set();
+  return new Set(PULL_HOLD[await sha256Hex(key)] || []);
+}
+
 const REQ_NAME: Record<number, string> = {
   1: "Theory Exam",
   2: "Pool Requirements",
@@ -354,7 +367,7 @@ const SUBREQ_MAP: Record<string, Record<string, Record<string, string>>> = {
       stabuddying: "a3-p-1",
       starescue: "a3-p-3",
       dynbuoyancy: "a3-p-4",
-      dyncotable: "a3-p-5",
+      dynco2table: "a3-p-5",
       dynbuddying: "a3-p-6",
       dynfinning: "a3-p-7",
       dynrescue: "a3-p-9",
@@ -363,15 +376,15 @@ const SUBREQ_MAP: Record<string, Record<string, Record<string, string>>> = {
       neutralbuoyancy: "a3-d-1",
       lanyardquickrelease: "a3-d-2",
       controlledturn: "a3-d-3",
-      lossofmasks10m: "a3-d-4",
-      armsonlyascents15m: "a3-d-5",
+      lossofmask10m: "a3-d-4",
+      armsonlyascent15m: "a3-d-5",
       cwtlineorientation: "a3-d-6",
       cwtfinning: "a3-d-7",
       cwtbuddying: "a3-d-8",
       freefall: "a3-d-10",
       frenzelequalization: "a3-d-11",
       surfacerescue: "a3-d-12",
-      tow50m: "a3-d-13",
+      "50mtow": "a3-d-13",
       rescue1015m: "a3-d-14",
     },
   },
@@ -562,11 +575,14 @@ function mergeEosIntoRow(
   subs: Record<number, Subreq[]>,
   values: Record<number, ValueInput[]>,
   grade?: string,
+  held?: Set<string>,
 ): MergeOut {
   const checklist: Record<string, any> = JSON.parse(JSON.stringify(row.checklist || {}));
   const added: string[] = [];
+  const hold = held || new Set<string>();
   const add = (id?: string) => {
     if (!id) return;
+    if (hold.has(id)) return; // 강사가 "안 했다"고 확인한 항목은 EOS 에 체크가 있어도 더하지 않는다 (v1.8.15)
     if (checklist[id] === true) return;
     checklist[id] = true;
     if (!added.includes(id)) added.push(id);
@@ -1247,7 +1263,7 @@ Deno.serve(async (req: Request) => {
           ? String(row.checklist._item_values[theoryItem] ?? "").trim()
           : "";
         const grade = theoryCheckedNow && !scoreNow ? (await readTheoryGrade(jar, pullCache, courseId, student)).grade : "";
-        const out = mergeEosIntoRow(row, levelKey, student, subs, values, grade);
+        const out = mergeEosIntoRow(row, levelKey, student, subs, values, grade, await pullHeldIds(row.email));
         const theoryChanged = out.theoryDone !== !!row.theory_done;
         const valueChanged = Object.keys(out.values).length;
         let saved = true;
@@ -1345,7 +1361,7 @@ Deno.serve(async (req: Request) => {
             if (Date.now() - startedAt > budget) break;
             grade = (await readTheoryGrade(jar, bcache, card.id, st)).grade;
           }
-          const out = mergeEosIntoRow(base, levelKey, st, subs, values, grade);
+          const out = mergeEosIntoRow(base, levelKey, st, subs, values, grade, await pullHeldIds(row.email));
           if (!prev) {
             pending.set(row.id, {
               row, courseId: card.id, sid: st.sid, title: parsed.title || card.title,

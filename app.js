@@ -5246,12 +5246,12 @@
     var keepScroll = !!(opts && opts.keepScroll);
     // 저장 버튼을 누르기 전에 폴링·다른 화면 작업으로 다시 그려져도 입력 중인 내용을 잃지 않게 한다 (v1.7.4)
     var draft = edu.dirty ? eduCaptureDraft() : null;
-    var prevChipScroll = eduReadChipScroll();
+    var prevChipScroll = eduReadChipScroll(); // 세로 스크롤 위치 (v1.8.15)
     var prevDetails = eduCaptureDetails();
     var prevScroll = keepScroll ? eduPageScrollTop() : 0;
     body.innerHTML = html;
     if (draft) { eduRestoreDraft(draft); eduPaintSaveState(); }
-    // 칩 줄 스크롤은 다시 그려도 그 자리에 그대로 두고, 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
+    // 목록 스크롤은 다시 그려도 그 자리에 그대로 두고, 위치가 없을 때만 선택된 칩이 보이게 맞춘다.
     eduRestoreChipScroll(prevChipScroll);
     eduRestoreDetails(prevDetails);
     edu.lastRenderSig = eduDataSig();
@@ -5476,7 +5476,7 @@
     return plain;
   }
 
-  // 교육생 칩 목록의 가로 스크롤 위치 — 다시 그려도 그 자리에 그대로 둔다 (v1.5.9)
+  // 교육생 목록의 세로 스크롤 위치 — 다시 그려도 그 자리에 그대로 둔다 (v1.5.9 · v1.8.15 세로 스크롤)
   function eduChipWrap() {
     var body = $("#eduBody");
     return body ? body.querySelector(".edu-student-chips") : null;
@@ -5484,31 +5484,31 @@
 
   function eduReadChipScroll() {
     var wrap = eduChipWrap();
-    // 숨겨진 탭에서는 폭이 0으로 잠혀 위치를 읽을 수 없으니 저장값을 그대로 둔다.
-    if (wrap && wrap.clientWidth > 0) edu.chipScroll = wrap.scrollLeft || 0;
+    // 숨겨진 탭에서는 높이가 0으로 잠혀 위치를 읽을 수 없으니 저장값을 그대로 둔다.
+    if (wrap && wrap.clientHeight > 0) edu.chipScroll = wrap.scrollTop || 0;
     return edu.chipScroll || 0;
   }
 
   function eduRestoreChipScroll(value) {
     var wrap = eduChipWrap();
-    if (!wrap || wrap.clientWidth <= 0) return false;
+    if (!wrap || wrap.clientHeight <= 0) return false;
     var target = Math.max(0, Number(value) || 0);
-    var max = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
-    wrap.scrollLeft = Math.min(target, max);
-    edu.chipScroll = wrap.scrollLeft || 0;
+    var max = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+    wrap.scrollTop = Math.min(target, max);
+    edu.chipScroll = wrap.scrollTop || 0;
     return true;
   }
 
   function eduRevealActiveChip() {
     var wrap = eduChipWrap();
-    if (!wrap || wrap.clientWidth <= 0) return false;
+    if (!wrap || wrap.clientHeight <= 0) return false;
     var act = wrap.querySelector(".edu-student-chip.is-active");
     if (!act) return false;
     var wr = wrap.getBoundingClientRect();
     var ar = act.getBoundingClientRect();
-    if (ar.left < wr.left) wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (wr.left - ar.left) - 8);
-    else if (ar.right > wr.right) wrap.scrollLeft = wrap.scrollLeft + (ar.right - wr.right) + 8;
-    edu.chipScroll = wrap.scrollLeft || 0;
+    if (ar.top < wr.top) wrap.scrollTop = Math.max(0, wrap.scrollTop - (wr.top - ar.top) - 8);
+    else if (ar.bottom > wr.bottom) wrap.scrollTop = wrap.scrollTop + (ar.bottom - wr.bottom) + 8;
+    edu.chipScroll = wrap.scrollTop || 0;
     return true;
   }
 
@@ -8293,7 +8293,7 @@
       edu.eosState = "";
       edu.eosDetail = "";
       lsSet("sfd.eduStudent", pickId);
-      // 목록을 통째로 다시 그리면 칩 스크롤이 맨 앞으로 튀므로, 선택 표시와 성취표만 바꾼다.
+      // 목록을 통째로 다시 그리면 목록 스크롤이 맨 위로 튀므로, 선택 표시와 성취표만 바꾼다.
       if (wasAddOpen || !$("#eduEditorHost")) { renderEducation(); return; }
       eduPaintStudentSelection();
       eduPaintEditor();
