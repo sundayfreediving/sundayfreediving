@@ -316,9 +316,15 @@ const VALUE_ITEM: Record<string, Record<string, string>> = {
 // v1.8.15 — 강사가 직접 "안 했다"고 확인한 항목은 EOS 클래스북에 체크가 남아 있어도 앱으로 가져오지 않는다.
 //   · EOS pull 은 OR 합집합이라 체크를 지울 수 없어, 이런 항목은 애초에 더하지 않도록 막는다.
 //   · 이메일 평문은 저장소에 두지 않는다 — SHA-256 해시로만 찾는다.
-//   · 2026-12-22 강사 확인: AIDA3 "50m tow"(50m 끌기, a3-d-13)는 하지 못했음 — EOS 세부항목엔 체크가 남아 있음.
+//   · 2026-12-22 강사 확인 1: AIDA3 "50m tow"(50m 끌기, a3-d-13)는 하지 못했음 — EOS 세부항목엔 체크가 남아 있음.
+//   · 2026-12-22 강사 확인 2: AIDA3 "수심 빼고 다 했어" — EOS 개방수역(Open Water Requirements)엔 체크가 남아 있음.
+//     (나중에 실제로 수심을 완료해 EOS에 체크하면 이 목록에서 빼면 된다)
 const PULL_HOLD: Record<string, string[]> = {
   "2aa8d54eddf99baa885abfc1cc43efee7fe41857e9bafbf78cfb457ccf94c657": ["a3-d-13"],
+  "0d556fac47124d5aa69e7f2e806f87d0159b4effd8b6847226f7474551ee5628": [
+    "a3-d-1", "a3-d-2", "a3-d-3", "a3-d-4", "a3-d-5", "a3-d-6", "a3-d-7",
+    "a3-d-8", "a3-d-9", "a3-d-10", "a3-d-11", "a3-d-12", "a3-d-13", "a3-d-14",
+  ],
 };
 async function pullHeldIds(email: string): Promise<Set<string>> {
   const key = String(email || "").toLowerCase().trim();

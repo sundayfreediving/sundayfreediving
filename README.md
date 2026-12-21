@@ -1021,4 +1021,8 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 
 **`eos-sync` AIDA3 세부항목 라벨 수정**
 - `SUBREQ_MAP.AIDA3` 의 정규화 라벨을 EOS 실제 라벨에 맞췄습니다: `dyncotable`→`dynco2table`(a3-p-5), `lossofmasks10m`→`lossofmask10m`(a3-d-4), `armsonlyascents15m`→`armsonlyascent15m`(a3-d-5), `tow50m`→`50mtow`(a3-d-13).
-- `PULL_HOLD`(이메일 SHA-256 해시로 찾음) — 강사가 "안 했다"고 확인한 항목은 EOS 클래스북에 세부항목 체크가 남아 있어도 pull 때 앱 성취표로 더하지 않습니다. 2026-12-22 기준 AIDA3 `50m tow`(50m 끌기, a3-d-13) 1건.
+- `PULL_HOLD`(이메일 SHA-256 해시로 찾음) — 강사가 "안 했다"고 확인한 항목은 EOS 클래스북에 체크가 남아 있어도 pull 때 앱 성취표로 더하지 않습니다. 2026-12-22 기준 AIDA3 `50m tow`(50m 끌기, a3-d-13) 1건과, "수심 빼고 다 했어"로 확인한 AIDA3 개방수역 14항목(a3-d-1~14) 1명분.
+
+**데이터 정리 (`supabase/migration-v1.8.15.sql` — SQL Editor 실행 필요)**
+- AIDA4 유령 계정에 2026-12-14 제출돼 있던 서류 2건(`student_documents`)과 그 제출 알림(`admin_notifications`)을 지웁니다. 성취표 체크는 원래 비어 있어(0/25) 그대로 둡니다.
+- `student_documents` 는 `authenticated` 에게 SELECT 권한만 있어(삭제 RPC 없음) 관리자 앱 세션·관리자 JWT 로는 지울 수 없습니다 — SQL Editor 나 `SUPABASE_ACCESS_TOKEN`/service_role 로 실행해야 합니다.
