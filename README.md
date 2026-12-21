@@ -1009,3 +1009,16 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - 선은 날짜 칸 아래를 가로질러 이어지고, 주가 바뀌는 곳(일요일 시작·토요일 끝)에서는 끊어 새 선으로 그립니다.
 - 기간이 비었거나 끝이 시작보다 앞이면 선을 긋지 않고 시작일의 점으로만 둡니다.
 - `gcal-sync` 는 종일 일정의 시작일(`DTSTART`)만 `schedules` 에 넣기 때문에, 기간은 앱에서 보완합니다. 구글 캘린더에서 투어 기간을 바꾸면 `TOUR_SPANS` 도 같이 고쳐야 합니다.
+
+---
+
+## 21. 교육생 목록 세로 스크롤 · eos-sync 라벨 수정 (v1.8.15)
+
+**교육 탭 → 교육생 과정성취표의 교육생 목록**
+- 교육생을 고르는 목록(`.edu-student-chips`)을 옆으로 넘기는 가로 칩 줄에서 **위아래로 스크롤하는 목록**으로 바꿨습니다.
+- 두 칸 그리드(`minmax(132px, 1fr)`)로 한 화면에 여러 명이 보이고, 목록 상자 안에서 세로로 스크롤해 찾습니다(`max-height: 264px`).
+- 다시 그려도 보던 스크롤 위치를 그대로 두고, 교육생을 고르면 선택된 칩이 보이도록 세로로 맞춥니다(`eduReadChipScroll`·`eduRestoreChipScroll`·`eduRevealActiveChip` → `scrollTop`).
+
+**`eos-sync` AIDA3 세부항목 라벨 수정**
+- `SUBREQ_MAP.AIDA3` 의 정규화 라벨을 EOS 실제 라벨에 맞췄습니다: `dyncotable`→`dynco2table`(a3-p-5), `lossofmasks10m`→`lossofmask10m`(a3-d-4), `armsonlyascents15m`→`armsonlyascent15m`(a3-d-5), `tow50m`→`50mtow`(a3-d-13).
+- `PULL_HOLD`(이메일 SHA-256 해시로 찾음) — 강사가 "안 했다"고 확인한 항목은 EOS 클래스북에 세부항목 체크가 남아 있어도 pull 때 앱 성취표로 더하지 않습니다. 2026-12-22 기준 AIDA3 `50m tow`(50m 끌기, a3-d-13) 1건.
