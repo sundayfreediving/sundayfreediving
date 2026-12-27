@@ -1026,3 +1026,17 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 **데이터 정리 (`supabase/migration-v1.8.15.sql` — SQL Editor 실행 필요)**
 - AIDA4 유령 계정에 2026-12-14 제출돼 있던 서류 2건(`student_documents`)과 그 제출 알림(`admin_notifications`)을 지웁니다. 성취표 체크는 원래 비어 있어(0/25) 그대로 둡니다.
 - `student_documents` 는 `authenticated` 에게 SELECT 권한만 있어(삭제 RPC 없음) 관리자 앱 세션·관리자 JWT 로는 지울 수 없습니다 — SQL Editor 나 `SUPABASE_ACCESS_TOKEN`/service_role 로 실행해야 합니다.
+
+---
+
+## 22. 수업채팅 상시 유지 · 강사가 요청할 때만 방 삭제 (v1.8.16)
+
+**수업이 끝나도 수업채팅을 계속 쓴다**
+- `chatIsClosed` 가 늘 false — 세션 방의 `closes_at` 이 지나도 읽기 전용으로 바뀌지 않고, 입력창이 그대로 열려 있다.
+- 일정 카드의 `수업채팅` 버튼과 채팅 탭의 `지난 수업` 행에서 `읽기 전용` 배지를 없앴다.
+- DB `chat_room_writable()` 에서 `closes_at > now()` 조건을 뺐다(`supabase/migration-v1.8.16.sql`). 참여자·강사는 수업이 끝난 뒤에도 메시지를 보낼 수 있다.
+
+**강사가 요청할 때만 대화방을 삭제한다**
+- 채팅 화면 상단(강사 모드·수업채팅)에 `삭제` 버튼을 붙였다. 누르면 확인창을 거쳐 `chat_rooms` 행을 지우고, 메시지는 `room_id ON DELETE CASCADE` 로 함께 지워진다.
+- DB: `chat_rooms` 에 대한 `authenticated` DELETE 권한 + `chat_rooms_admin_delete` 정책(`is_admin()`) — 강사 계정만 삭제할 수 있다. 삭제된 방은 15초 주기 점검에서 열려 있던 화면에도 반영된다.
+- `supabase/migration-v1.8.16.sql` 은 2026-12-28 SQL Editor 로 적용했다.

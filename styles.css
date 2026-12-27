@@ -6534,6 +6534,9 @@ svg {
 }
 .chat-invite-btn[hidden] { display: none !important; }
 .chat-invite-btn:active { background: var(--surface-3); }
+/* 수업채팅방 삭제 (v1.8.16) — 강사(대표님)가 방을 없앨 때 */
+.chat-del-room-btn { color: var(--danger); border-color: rgba(217, 83, 79, 0.35); background: var(--danger-soft); }
+.chat-del-room-btn:active { background: rgba(217, 83, 79, 0.18); }
 .ci-warn {
   margin: 0 0 14px;
   padding: 11px 12px;
