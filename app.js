@@ -1517,7 +1517,8 @@
   //  단톡방 (v1.8.9) — 전체 단톡방 + 세션별 임시 단톡방
   //   · 전체 : chat_rooms.room_type = 'global' (로그인한 교육생·강사 모두)
   //   · 세션 : 일정마다 1개 — ensure_session_chat_room(schedule_id) 로 자동 생성
-  //   · closes_at 을 지나면 읽기 전용(입력창 비활성화 + DB RLS 도 쓰기 차단)
+  //   · v1.8.16 — 수업이 끝나도(closes_at 지나도) 계속 쓸 수 있다(상시 열림).
+  //     방을 없애는 건 강사(대표님)가 채팅 화면 상단 '삭제'를 누를 때만.
   //   · iOS Safari PWA 키보드 : Visual Viewport API 로 화면 높이·위치를 맞춘다
   // =========================================================
   var chatScreenEl = $("#chatScreen");
@@ -1533,6 +1534,7 @@
   var chatReadonlyEl = $("#chatReadonly");
   var chatCloseBtn = $("#chatCloseBtn");
   var chatInviteBtnEl = $("#chatInviteBtn");
+  var chatDelRoomBtnEl = $("#chatDelRoomBtn");
 
   var chat = {
     open: false,
@@ -1548,39 +1550,16 @@
     vvBound: false
   };
 
+  // v1.8.16 — 수업이 끝나도(closes_at 지나도) 수업채팅은 계속 열려 있다. 읽기 전용으로 바뀌지 않는다.
   function chatIsClosed(room) {
-    if (!room) return true;
-    if (room.room_type !== "session") return false;
-    if (!room.closes_at) return false;
-    var t = new Date(room.closes_at).getTime();
-    return !isNaN(t) && t <= Date.now();
-  }
-
-  // 일정 카드에서 '읽기 전용' 배지를 미리 보여 주기 위한 계산 —
-  //  DB(ensure_session_chat_room) 와 같은 규칙: end_time 이 있으면 +30분, 없으면 start_time + 4시간 (KST)
-  function sessionClosesAt(s) {
-    if (!s || !s.class_date) return null;
-    var parts = String(s.class_date).split("-");
-    if (parts.length !== 3) return null;
-    var hasEnd = !!(s.end_time && String(s.end_time).trim());
-    var t = hasEnd ? String(s.end_time).trim() : String(s.start_time || "23:59").trim();
-    var hm = t.split(":");
-    var h = parseInt(hm[0], 10), m = parseInt(hm[1], 10);
-    if (isNaN(h) || isNaN(m)) return null;
-    // 기기 시간대와 상관없이 한국 시간(KST, UTC+9) 기준으로 계산
-    var ms = Date.UTC(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), h, m, 0, 0) - 9 * 3600 * 1000;
-    ms += (hasEnd ? 30 : 240) * 60 * 1000;
-    return new Date(ms);
+    return false;
   }
 
   function sessionChatHtml(s) {
-    var closes = sessionClosesAt(s);
-    var closed = !!(closes && closes.getTime() <= Date.now());
     return '<div class="event-chat-row">'
-      + '<button type="button" class="session-chat-btn' + (closed ? " is-closed" : "") + '" data-act="chat" data-id="' + esc(s.id) + '">'
+      + '<button type="button" class="session-chat-btn" data-act="chat" data-id="' + esc(s.id) + '">'
       + '<span class="sc-icon" aria-hidden="true">💬</span>'
       + '<span class="sc-label">수업채팅</span>'
-      + (closed ? '<span class="sc-badge">읽기 전용</span>' : '')
       + '</button>'
       + '</div>';
   }
@@ -1597,12 +1576,6 @@
     return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + WEEK[d.getDay()] + "요일";
   }
 
-  function chatFmtWhen(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return "";
-    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
-  }
-
   function chatMyName() {
     return String(prefs.nickname || "").trim();
   }
@@ -1610,8 +1583,9 @@
   function chatUpdateChrome() {
     var room = chat.room;
     if (!room) return;
-    // 강사 전용 — 수업채팅방 상단의 '회원 초대' 버튼 (v1.8.13)
+    // 강사 전용 — 수업채팅방 상단의 '회원 초대'(v1.8.13) · '삭제'(v1.8.16) 버튼
     if (chatInviteBtnEl) chatInviteBtnEl.hidden = !(isAdminView() && room.room_type === "session" && room.schedule_id);
+    if (chatDelRoomBtnEl) chatDelRoomBtnEl.hidden = !(isAdminView() && room.room_type === "session");
     chatTitleEl.textContent = room.room_type === "global" ? "단체채팅" : (room.title || "수업채팅");
     if (room.room_type === "global") {
       chatSubEl.textContent = "교육생 · 강사 모두 함께하는 단체채팅";
@@ -1622,29 +1596,16 @@
       if (room.location) bits.push(room.location);
       chatSubEl.textContent = bits.join(" · ");
     }
-    var closed = chatIsClosed(room);
-    if (closed) {
-      chatStateEl.textContent = "읽기 전용";
-      chatStateEl.className = "doc-top-state is-closed";
-    } else if (room.room_type === "session") {
+    // v1.8.16 — 수업이 끝나도 읽기 전용으로 바뀌지 않는다(항상 입력창 열림)
+    if (room.room_type === "session") {
       chatStateEl.textContent = "열림";
       chatStateEl.className = "doc-top-state is-open";
     } else {
       chatStateEl.textContent = "단체채팅";
       chatStateEl.className = "doc-top-state is-open";
     }
-    if (closed) {
-      if (chatFormEl) chatFormEl.hidden = true;
-      if (chatInputEl && document.activeElement === chatInputEl) chatInputEl.blur();
-      if (chatReadonlyEl) {
-        chatReadonlyEl.hidden = false;
-        chatReadonlyEl.textContent = "🔒 끝난 수업이에요 · 지금은 읽기만 할 수 있어요"
-          + (room.closes_at ? " (" + chatFmtWhen(room.closes_at) + " 종료)" : "");
-      }
-    } else {
-      if (chatFormEl) chatFormEl.hidden = false;
-      if (chatReadonlyEl) chatReadonlyEl.hidden = true;
-    }
+    if (chatFormEl) chatFormEl.hidden = false;
+    if (chatReadonlyEl) chatReadonlyEl.hidden = true;
   }
 
   // ---------- 채팅 화면 앞단 (v1.8.10) — 단체채팅 · 내 수업채팅 ----------
@@ -1683,8 +1644,8 @@
   //    ② 일정 제목에 내 이름(확정 수강생) ③ 강사가 초대(chat_room_invites)
   //    중 하나일 때만 — 같은 날짜·시간·장소의 다른 일정 참여자를 자동으로 끌어오던 규칙은 없앴다.
   //  · 참여자가 아닌 수업은 채팅 탭 목록에도, 수업일정 카드의 수업채팅 버튼에도 그리지 않는다(renderDay).
-  //  · 수업이 끝난 뒤(closes_at 경과)에도 참여자·초대받은 사람·강사는 그대로 볼 수 있고
-  //    쓰기만 막힌다(읽기 전용) — DB chat_room_readable / chat_room_writable 과 같은 규칙.
+  //  · v1.8.16 — 수업이 끝난 뒤에도 참여자·초대받은 사람·강사는 그대로 쓰고 볼 수 있다
+  //    (DB chat_room_readable / chat_room_writable 도 closes_at 조건을 없앴다).
   function isChatInvited(scheduleId) {
     return !!(scheduleId && state.chatInvites[String(scheduleId)]);
   }
@@ -1750,19 +1711,16 @@
   }
 
   function chatLobbyRowHtml(s) {
-    var closes = sessionClosesAt(s);
-    var closed = !!(closes && closes.getTime() <= Date.now());
     var time = String(s.start_time || "").trim();
     if (s.end_time) time += " – " + String(s.end_time).trim();
     var bits = [];
     if (time) bits.push(time);
     if (s.location) bits.push(s.location);
-    return '<button type="button" class="class-chat-row' + (closed ? " is-closed" : "") + '" data-act="chat" data-id="' + esc(s.id) + '">'
+    return '<button type="button" class="class-chat-row" data-act="chat" data-id="' + esc(s.id) + '">'
       + '<span class="cc-when">' + esc(shortDate(s.class_date)) + '</span>'
       + '<span class="cc-main">'
       + '<b class="cc-title">' + esc(s.title || "수업") + '</b>'
       + '<span class="cc-meta">' + esc(bits.join(" · "))
-      + (closed ? '<i class="cc-badge">읽기 전용</i>' : '')
       + '</span>'
       + '</span>'
       + '<span class="cc-go" aria-hidden="true">›</span>'
@@ -2020,10 +1978,12 @@
     clearInterval(chat.closeTimer);
     chat.closeTimer = setInterval(async function () {
       if (!chat.open || !chat.room) return;
-      // 세션 종료 시각이 지나면 화면을 '읽기 전용'으로 바꾼다 — 최신 방 정보를 다시 읽는다
+      // 방 제목·장소가 바뀌었거나 방이 지워졌는지 15초마다 최신 방 정보를 다시 읽는다
+      var rid = chat.room.id;
       try {
-        var rr = await sb.from("chat_rooms").select("*").eq("id", chat.room.id).single();
-        if (rr.data && chat.open && chat.room && String(rr.data.id) === String(chat.room.id)) {
+        var rr = await sb.from("chat_rooms").select("*").eq("id", rid).maybeSingle();
+        if (chat.open && chat.room && String(chat.room.id) === String(rid)) {
+          if (!rr.data) { closeChat(); toast("삭제된 채팅방이에요."); return; }
           chat.room = rr.data;
         }
       } catch (e) { /* ignore */ }
@@ -2080,7 +2040,6 @@
 
   async function chatSend() {
     if (!chat.open || !chat.room || chat.sending) return;
-    if (chatIsClosed(chat.room)) { chatUpdateChrome(); toast("끝난 수업 채팅은 읽기 전용이에요."); return; }
     var text = String(chatInputEl && chatInputEl.value || "").trim();
     if (!text) { toast("메시지를 입력해 주세요."); return; }
     if (text.length > 500) text = text.slice(0, 500);
@@ -2103,18 +2062,36 @@
       console.error(err);
       var msg = errText(err);
       if (/row-level security|policy/i.test(msg)) {
-        // 종료된 세션 등 — 최신 방 상태를 다시 읽어 읽기 전용으로 바꾼다
-        try {
-          var rr = await sb.from("chat_rooms").select("*").eq("id", chat.room.id).single();
-          if (rr.data) { chat.room = rr.data; chatUpdateChrome(); }
-        } catch (e) {}
-        toast("지금은 메시지를 보낼 수 없어요. (끝난 수업 채팅은 읽기 전용)");
+        toast("지금은 이 채팅방에 메시지를 보낼 수 없어요. (방이 지워졌거나 참여자가 아니에요)");
       } else {
         toast("메시지를 보내지 못했어요: " + msg);
       }
     } finally {
       chat.sending = false;
       if (chatSendBtnEl) chatSendBtnEl.disabled = false;
+    }
+  }
+
+  // v1.8.16 — 강사(대표님)가 요청할 때만 수업채팅방을 지운다.
+  //  · chat_rooms 행을 지우면 chat_messages 는 room_id ON DELETE CASCADE 로 함께 지워진다.
+  //  · DB: chat_rooms_admin_delete 정책 + authenticated DELETE 권한 (migration-v1.8.16.sql)
+  async function chatDeleteRoom() {
+    if (!isAdminView() || !chat.room) return;
+    var room = chat.room;
+    if (room.room_type !== "session") return;
+    var name = room.title || "수업채팅";
+    if (!window.confirm("'" + name + "' 수업채팅방을 삭제할까요?\n\n방 안의 대화가 모두 지워지고 되돌릴 수 없어요.")) return;
+    try {
+      var res = await sb.from("chat_rooms").delete().eq("id", room.id);
+      if (res.error) throw res.error;
+      closeChat();
+      renderChatLobby();
+      toast("수업채팅방을 삭제했어요.");
+    } catch (err) {
+      console.error(err);
+      var msg = errText(err);
+      if (/row-level security|policy/i.test(msg)) toast("채팅방을 삭제할 권한이 없어요. (강사 계정으로 로그인했는지 확인해 주세요)");
+      else toast("채팅방을 삭제하지 못했어요: " + msg);
     }
   }
 
@@ -2198,7 +2175,7 @@
     var dis = chatInvite.missingDb ? " disabled" : "";
 
     var html = '<p class="sheet-text"><b>' + esc(s.title || "수업") + '</b> 수업채팅에 초대할 회원을 골라 주세요.<br>'
-      + '수업 신청 완료자와 초대한 회원만 이 수업채팅을 볼 수 있고, 수업이 끝난 뒤에는 읽기 전용으로 볼 수 있어요.</p>';
+      + '수업 신청 완료자와 초대한 회원만 이 수업채팅을 볼 수 있어요. 수업이 끝난 뒤에도 계속 대화할 수 있고, 방은 강사가 삭제할 때만 없어져요.</p>';
 
     if (chatInvite.missingDb) {
       html += '<p class="ci-warn">⚠️ 서버(DB)에 초대 기능이 아직 설치되지 않았어요.<br>'
@@ -9598,6 +9575,7 @@
     setChatSeg(chatLobby.seg);
     if (chatCloseBtn) chatCloseBtn.addEventListener("click", closeChat);
     if (chatInviteBtnEl) chatInviteBtnEl.addEventListener("click", function () { openChatInviteSheet(); });
+    if (chatDelRoomBtnEl) chatDelRoomBtnEl.addEventListener("click", chatDeleteRoom);
     // 수업채팅 회원 초대 시트 (v1.8.13) — 시트 본문은 열 때마다 새로 그려지므로 본문에 위임한다
     if (sheetBodyEl) {
       sheetBodyEl.addEventListener("click", function (e) {
