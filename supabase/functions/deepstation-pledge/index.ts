@@ -1,5 +1,5 @@
 /* =========================================================
-   선데이프리다이빙 PWA · deepstation-pledge (Edge Function, v1.8.7)
+   선데이프리다이빙 PWA · deepstation-pledge (Edge Function, v1.8.7 · v1.8.17)
    ---------------------------------------------------------
    딥스테이션 이용규정서약서를 앱에서 작성해 **딥스테이션에 바로 제출**한다.
 
@@ -13,6 +13,8 @@
        2) "link" (강사)
           { schedule_id, rez_id, memo }
           → 예약번호의 서약서 페이지를 읽어 이용일·시간을 확인한 뒤 일정에 연결한다.
+          → v1.8.17: 연결은 schedule_id 기준 upsert — 같은 예약번호를 여러 일정에
+            각각 연결할 수 있다(예: 한 예약에 두 교육생). 한 일정에는 한 예약만 남는다.
        3) "unlink" (강사) { id }
        4) "check" (강사) { rez_id } — 제출 없이 서약서 페이지만 읽어 값 확인
 
@@ -282,7 +284,10 @@ Deno.serve(async (req: Request) => {
     const timeText = clean(page.time, 40);
     const memo = clean(body?.memo, 200);
 
-    const up = await fetch(`${SUPA_URL}/rest/v1/deepstation_reservations?on_conflict=rez_id`, {
+    // v1.8.17 — 예약번호(rez_id) 하나를 여러 일정에 연결할 수 있다. 충돌 기준은 schedule_id:
+    //   이미 다른 예약이 연결된 일정이면 그 행을 새 예약번호로 바꾸고(다시 입력),
+    //   다른 일정에 이미 연결된 예약번호를 새 일정에 붙이면 행이 하나 더 생긴다.
+    const up = await fetch(`${SUPA_URL}/rest/v1/deepstation_reservations?on_conflict=schedule_id`, {
       method: "POST",
       headers: { ...sbHeaders(SERVICE_KEY), Prefer: "resolution=merge-duplicates,return=representation" },
       body: JSON.stringify([{ schedule_id: scheduleId, rez_id: rezId, class_date: classDate, time_text: timeText, memo, created_by: user.id }]),

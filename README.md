@@ -1040,3 +1040,16 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - 채팅 화면 상단(강사 모드·수업채팅)에 `삭제` 버튼을 붙였다. 누르면 확인창을 거쳐 `chat_rooms` 행을 지우고, 메시지는 `room_id ON DELETE CASCADE` 로 함께 지워진다.
 - DB: `chat_rooms` 에 대한 `authenticated` DELETE 권한 + `chat_rooms_admin_delete` 정책(`is_admin()`) — 강사 계정만 삭제할 수 있다. 삭제된 방은 15초 주기 점검에서 열려 있던 화면에도 반영된다.
 - `supabase/migration-v1.8.16.sql` 은 2026-12-28 SQL Editor 로 적용했다.
+
+---
+
+## 23. 딥스 예약번호 하나를 여러 일정에 연결 (v1.8.17)
+
+**한 예약에 두 교육생이 있어도 두 일정 카드 모두에 서약서가 뜬다**
+- 예: 예약 `R2026122816173504` 하나(암갈란·마랄) → `14:00 딥스 개인트레이닝 암갈란님` 과 `14:00 딥스 자율연습 마랄님` 두 일정에 같은 번호를 각각 연결.
+- 전에는 `deepstation_reservations.rez_id` 가 단독 UNIQUE 라 두 번째 연결이 첫 연결을 덮어썼다(`on_conflict=rez_id`).
+- DB(`supabase/migration-v1.8.17.sql`): `rez_id` 단독 UNIQUE 를 지우고 `UNIQUE (rez_id, schedule_id)` + `UNIQUE (schedule_id)` 를 붙였다 — 같은 번호를 일정마다 한 행씩, 한 일정에는 한 예약만.
+- Edge Function `deepstation-pledge` 의 `link` 가 `on_conflict=schedule_id` 로 upsert 한다. 이미 다른 예약이 붙은 일정에 번호를 다시 넣으면 그 일정의 행을 새 번호로 바꾸고, 다른 일정에 이미 붙은 번호를 새 일정에 넣으면 행이 하나 더 생긴다.
+- 제출 기록(`deepstation_pledges`)은 `rez_id`·`user_id` 기준 그대로 — 연결이 여러 행이어도 제출은 한 사람당 한 건이고, 두 카드의 `제출 N명`·`현황`·`👁️ 미리보기` 는 같은 예약을 본다.
+- 앱: `dsReservationBySchedule` 은 일정의 행 하나를 돌려주고(일정 단위), `dsPendingTargets` 는 학생이 이름/신청으로 들어 있는 일정의 행만 골라 팝업을 띄운다. 연결 시트 안내에 "같은 번호를 다른 일정에도 따로 연결할 수 있어요" 를 붙였다.
+- `supabase/migration-v1.8.17.sql` 과 `deepstation-pledge` 배포는 2026-12-28 적용했다.
