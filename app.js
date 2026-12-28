@@ -8604,6 +8604,8 @@
     ds.opened = {};
   }
 
+  // v1.8.17 — 같은 rez_id 를 여러 일정에 각각 연결할 수 있다(일정마다 행이 하나).
+  //   이 일정의 연결 행 하나를 돌려준다. 제출 기록(deepstation_pledges)은 rez_id 기준 그대로다.
   function dsReservationBySchedule(scheduleId) {
     for (var i = 0; i < ds.reservations.length; i++) {
       if (ds.reservations[i].schedule_id === scheduleId) return ds.reservations[i];
@@ -9132,7 +9134,7 @@
       + esc(shortDate(schedule.class_date)) + ' 일정에 딥스테이션 예약번호를 연결하면, 이 수업 교육생에게 서약서가 자동으로 뜹니다.</p>'
       + '<div class="form-row"><label for="dsRezInput">예약번호</label>'
       + '<input id="dsRezInput" type="text" maxlength="24" placeholder="R2026121716391147" value="' + esc(cur ? cur.rez_id : "") + '" autocomplete="off"></div>'
-      + '<p class="sheet-note">딥스테이션 예약확정 문자·마이페이지에 있는 R로 시작하는 번호입니다.</p>'
+      + '<p class="sheet-note">딥스테이션 예약확정 문자·마이페이지에 있는 R로 시작하는 번호입니다. 같은 번호를 다른 일정에도 따로 연결할 수 있어요.</p>'
       + '<div class="form-actions"><button type="button" class="btn-primary" id="dsLinkBtn" style="flex:1">연결하기</button></div>'
     );
     var input = $("#dsRezInput");
