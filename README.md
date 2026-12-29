@@ -1104,3 +1104,9 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 
 **검증**
 - `work/sfd-v1819-verify/verify.py` — Playwright mock 6시나리오 통과(502 응답 사유 상자, 네트워크 오류, JSON 아닌 504, 정상 제출, 큰 서명 축소 전송 11,546→4,406자, 390,000자 초과 차단).
+
+**근본 원인 (2026-12-29 확인) — 딥스테이션 성공 알림 페이지를 실패로 판정**
+- 교육생 박인옥 님이 앱 팝업으로 제출(16:59)했을 때 `deepstation.kr/rez/pledge-update.php` 는 HTTP 200 으로 `alert("서약서를 제출했습니다")` 페이지를 돌려줬다. 실제로는 접수 성공.
+- 그런데 딥스테이션은 성공·실패 알림을 모두 같은 gnuboard 오류 템플릿(`<title>오류안내 페이지`, `<noscript><h1>다음 항목에 오류가 있습니다.</h1>`)으로 보낸다. Edge Function `isErrorPage()` 가 HTML 문구만 보고 실패로 판정해 `deepstation_pledges.status='failed'` 로 저장하고 앱에 `ok:false`(HTTP 502)를 돌려줬다 → 앱은 '제출 실패'.
+- 수정(`deepstation-pledge` v4): `extractAlert()` 로 `alert("...")` 문구를 뽑아 `classifyAlert()` 로 판정한다 — '이미 제출…' → 이미 접수(성공), 실패 문구(못·없·잘못·만료·필요·승인 등) → 실패, '제출했습니다/완료되었습니다' → 성공. alert 문구가 없을 때만 기존 `isErrorPage()` 로 판정. 실패 시에는 딥스테이션 문구를 그대로 `message`(`딥스테이션: ...`)·`detail.alert` 로 돌려줘 앱 상자에 보인다.
+- 박인옥 님 제출 기록은 실제 성공이므로 `status='submitted'`, `message='딥스테이션에 제출 완료했어요.'` 로 정정했다.

@@ -1,5 +1,5 @@
 /* =========================================================
-   선데이프리다이빙 PWA · deepstation-pledge (Edge Function, v1.8.7 · v1.8.17)
+   선데이프리다이빙 PWA · deepstation-pledge (Edge Function, v1.8.7 · v1.8.17 · v1.8.19)
    ---------------------------------------------------------
    딥스테이션 이용규정서약서를 앱에서 작성해 **딥스테이션에 바로 제출**한다.
 
@@ -199,6 +199,7 @@ async function postPledge(input: SubmitInput) {
     });
     const text = await res.text();
     const err = isErrorPage(text);
+    const alert = extractAlert(text);
     const plain = text
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -208,11 +209,41 @@ async function postPledge(input: SubmitInput) {
     return {
       status: res.status,
       error: err,
+      alert,
       note: plain.slice(0, 240),
     };
   } catch (e) {
-    return { status: 0, error: true, note: "연결 실패: " + String((e as Error)?.message || e).slice(0, 120) };
+    return { status: 0, error: true, alert: "", note: "연결 실패: " + String((e as Error)?.message || e).slice(0, 120) };
   }
+}
+
+/* ---------------- 응답 페이지 판정 (v1.8.19) ---------------- */
+
+// 딥스테이션은 성공·실패를 모두 gnuboard alert("...") 페이지로 돌려준다:
+//   <script>alert("메시지"); document.location.replace("...");</script>
+//   <noscript><div id="validation_check"><h1>다음 항목에 오류가 있습니다.</h1> ...
+//   성공 알림("서약서를 제출했습니다")도 같은 오류 템플릿을 쓰기 때문에, HTML 에 '오류가 있습니다' 가
+//   있는지만 보면 성공을 실패로 오인한다. 그래서 alert() 안의 실제 문구를 먼저 본다.
+function extractAlert(html: string) {
+  const m = String(html || "").match(/alert\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*\)/i);
+  if (!m) return "";
+  const raw = (m[1] !== undefined ? m[1] : m[2]) || "";
+  return raw
+    .replace(/\\n/g, " ")
+    .replace(/\\"/g, '"')
+    .replace(/\\'/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+function classifyAlert(msg: string): "ok" | "already" | "fail" | "" {
+  const m = String(msg || "").trim();
+  if (!m) return "";
+  if (/이미\s*.*(제출|작성|접수|등록)/.test(m)) return "already";
+  if (/(못\s*하|할\s*수\s*없|수\s*없|않|없|오류|실패|잘못|만료|필요|마십|마세요|불가|초과|중복|승인|로그인|확인\s*후)/.test(m)) return "fail";
+  if (/제출했습니다|제출되었습니다|완료했습니다|완료되었습니다|접수되었습니다|저장되었습니다/.test(m)) return "ok";
+  return "";
 }
 
 /* ---------------- Supabase REST ---------------- */
@@ -404,16 +435,29 @@ Deno.serve(async (req: Request) => {
   let message = "";
   let confirmNote = "";
 
-  if (sent.error) {
+  // v1.8.19 — alert() 문구로 성공/실패를 가른다. 문구가 없을 때만 오류 페이지 문구(isErrorPage)로 판정한다.
+  const alertKind = classifyAlert(sent.alert);
+  const failed = alertKind === "fail" ? true : (alertKind === "ok" || alertKind === "already") ? false : sent.error;
+
+  if (failed) {
     status = "failed";
-    message = "딥스테이션에 제출하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    message = sent.alert
+      ? `딥스테이션: ${sent.alert}`
+      : "딥스테이션에 제출하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    confirmNote = `alert=${sent.alert ? "y" : "n"} kind=${alertKind || "-"} errPage=${sent.error ? "y" : "n"}`;
   } else {
     // 제출 뒤 서약서 페이지에 내 이름·번호가 보이면 확실히 접수된 것이다.
     const after = await readPage(rezId);
     const nameOk = !!name && after.name && after.name.replace(/\s/g, "") === name.replace(/\s/g, "");
     const hpOk = !!hp && after.hp && after.hp.replace(/[^0-9]/g, "") === hp.replace(/[^0-9]/g, "");
     confirmNote = `page_after: name=${after.name ? "y" : "n"} hp=${after.hp ? "y" : "n"} hasPledge=${after.hasPledge ? "y" : "n"}`;
-    if (nameOk || hpOk) {
+    if (alertKind === "already") {
+      status = "submitted";
+      message = "이미 제출된 서약서가 있어요.";
+    } else if (nameOk || hpOk) {
+      status = "submitted";
+      message = "딥스테이션에 제출 완료했어요.";
+    } else if (alertKind === "ok" || sent.alert) {
       status = "submitted";
       message = "딥스테이션에 제출 완료했어요.";
     } else {
@@ -421,6 +465,7 @@ Deno.serve(async (req: Request) => {
       message = "딥스테이션에 제출을 보냈어요.";
       confirmNote += " (페이지에서 확인되지 않음)";
     }
+    confirmNote += ` | alert=${sent.alert || "-"}`;
   }
 
   const record = {
@@ -466,6 +511,6 @@ Deno.serve(async (req: Request) => {
     time: timeText,
     name,
     message,
-    detail: sent.status ? { http_status: sent.status, note: clean(sent.note, 200) } : null,
+    detail: sent.status ? { http_status: sent.status, alert: sent.alert || "", note: clean(sent.note, 200) } : null,
   }, status === "failed" ? 502 : 200);
 });
