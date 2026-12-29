@@ -8781,24 +8781,45 @@
     return String(CFG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/deepstation-pledge";
   }
 
+  // v1.8.19 — 응답 대기 시간(95초)과 네트워크 예외를 구분해 원인을 알 수 있는 문구를 돌려준다.
+  //   · Edge Function 이 딥스테이션에 GET(약 15초)·POST(약 20초)·재확인(약 15초)을 하므로 넉넉히 기다린다.
+  //   · 응답이 JSON 이 아니면(게이트웨이 502·504 HTML 등) 상태 코드를 함께 알려 준다.
   async function dsCall(payload) {
     if (!sb) throw new Error("연결이 준비되지 않았어요.");
     var sess = await sb.auth.getSession();
     var token = sess && sess.data && sess.data.session ? sess.data.session.access_token : "";
     if (!token) throw new Error("로그인이 필요해요. 다시 로그인해 주세요.");
-    var res = await fetch(dsEndpoint(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: CFG.SUPABASE_ANON_KEY,
-        Authorization: "Bearer " + token
-      },
-      body: JSON.stringify(payload)
-    });
-    var data = null;
-    try { data = await res.json(); } catch (e) { data = null; }
-    if (!data) return { ok: false, message: "서버가 응답하지 않았어요. 잠시 후 다시 시도해 주세요." };
-    return data;
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { /* ignore */ } }, 95000) : null;
+    try {
+      var res;
+      try {
+        res = await fetch(dsEndpoint(), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: CFG.SUPABASE_ANON_KEY,
+            Authorization: "Bearer " + token
+          },
+          body: JSON.stringify(payload),
+          signal: ctl ? ctl.signal : undefined
+        });
+      } catch (e) {
+        if (e && (e.name === "AbortError" || e.name === "TimeoutError")) throw new Error("응답이 오래 걸려요. 잠시 후 다시 시도해 주세요.");
+        throw new Error("인터넷 연결을 확인해 주세요.");
+      }
+      var raw = "";
+      try { raw = await res.text(); } catch (e2) { raw = ""; }
+      var data = null;
+      try { data = raw ? JSON.parse(raw) : null; } catch (e3) { data = null; }
+      if (!data || typeof data !== "object") {
+        return { ok: false, code: "http_" + res.status, http_status: res.status, message: "서버가 응답하지 않았어요. (HTTP " + res.status + ")" };
+      }
+      if (data.http_status === undefined) data.http_status = res.status;
+      return data;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   // ---------- 불러오기 ----------
@@ -9093,6 +9114,13 @@
       + '<span class="pl-chip">예약번호 ' + esc(res.rez_id) + '</span>'
       + '</div>'
 
+      + '<div class="pl-error" id="dsError" role="alert" hidden>'
+      + '<b>제출하지 못했어요</b>'
+      + '<p id="dsErrorMsg"></p>'
+      + '<p class="pl-error-detail" id="dsErrorDetail" hidden></p>'
+      + '<p class="pl-error-help">계속 실패하면 이 화면을 캡처해 강사에게 보내 주세요. ‘딥스테이션 원문 서약서 보기’에서 직접 작성할 수도 있어요.</p>'
+      + '</div>'
+
       + '<details class="pl-sec" open>'
       + '<summary>기본 이용규정 <span class="pl-hint">눌러서 접기·펼치기</span></summary>'
       + dsRuleList(DS_RULES_BASIC)
@@ -9264,10 +9292,62 @@
     if (hint) hint.hidden = false;
   }
 
+  // v1.8.19 — iPhone Safari(iOS PWA)에서 서명 캔버스가 너무 큰 PNG 로 인코딩되면
+  //   전송 한도(400,000자)를 넘겨 '제출 실패'가 되므로, 300,000자를 넘으면 줄여 다시 그린다.
   function dsPadData() {
     if (!ds.pad || !ds.pad.canvas) return "";
     if (ds.pad.canvas.dataset.ink !== "1") return "";
-    try { return ds.pad.canvas.toDataURL("image/png"); } catch (e) { return ""; }
+    var url = "";
+    try { url = ds.pad.canvas.toDataURL("image/png"); } catch (e) { return ""; }
+    if (!/^data:image\/png;base64,/.test(url)) return "";
+    if (url.length > 300000) {
+      try {
+        var src = ds.pad.canvas;
+        var scale = 0.5;
+        while (url.length > 300000 && scale >= 0.2) {
+          var tmp = document.createElement("canvas");
+          tmp.width = Math.max(60, Math.round(src.width * scale));
+          tmp.height = Math.max(30, Math.round(src.height * scale));
+          var tx = tmp.getContext("2d");
+          if (!tx) break;
+          tx.fillStyle = "#ffffff";
+          tx.fillRect(0, 0, tmp.width, tmp.height);
+          tx.drawImage(src, 0, 0, tmp.width, tmp.height);
+          url = tmp.toDataURL("image/png");
+          scale -= 0.15;
+        }
+      } catch (e2) { /* 줄이지 못하면 그대로 보내고 서버가 판단한다 */ }
+    }
+    return url;
+  }
+
+  // v1.8.19 — 실패 사유를 화면에 남긴다. 토스트는 2초 만에 사라져서, 교육생이 화면을 캡처해 보여 줄 수 있게
+  //   화면 안 상자(#dsError)에 서버가 돌려준 문구·코드·HTTP 상태·딥스테이션 응답 메모를 적는다.
+  function dsHideError() {
+    var box = $("#dsError");
+    if (box) box.hidden = true;
+  }
+
+  function dsErrorDetailText(out) {
+    var bits = [];
+    if (out && out.code) bits.push("code " + out.code);
+    if (out && out.http_status) bits.push("HTTP " + out.http_status);
+    var d = out && out.detail;
+    if (d && d.http_status) bits.push("딥스 HTTP " + d.http_status);
+    if (d && d.note) bits.push(String(d.note).replace(/\s+/g, " ").slice(0, 220));
+    return bits.join(" · ");
+  }
+
+  function dsShowError(msg, out) {
+    var box = $("#dsError");
+    if (!box) return;
+    var t = $("#dsErrorMsg");
+    var d = $("#dsErrorDetail");
+    if (t) t.textContent = msg || "제출하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    var detail = dsErrorDetailText(out);
+    if (d) { d.textContent = detail; d.hidden = !detail; }
+    box.hidden = false;
+    try { box.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ }
   }
 
   // ---------- 제출 ----------
@@ -9296,6 +9376,7 @@
     if (!level) { toast("라이선스 레벨을 입력해 주세요."); return; }
     if (health === "etc" && !healthEtc) { toast("기타 병력 내용을 적어 주세요."); return; }
     if (!sign) { toast("서명을 해 주세요."); return; }
+    if (sign.length > 390000) { toast("서명 이미지가 너무 커요. '다시 쓰기'를 누르고 다시 서명해 주세요."); return; }
 
     // 강사 미리보기 — 실제 딥스테이션으로 보내지 않고 안내만 띄운다 (v1.8.8)
     if (ds.preview) {
@@ -9307,6 +9388,7 @@
     if (!window.confirm("딥스테이션에 이 서약서를 제출할까요?")) return;
 
     ds.busy = true;
+    dsHideError();
     if (btn) { btn.disabled = true; btn.textContent = "딥스테이션에 제출 중…"; }
     if (pledgeStateEl) { pledgeStateEl.textContent = "제출 중"; }
 
@@ -9350,10 +9432,13 @@
         if (out && out.code === "not_linked") msg = "앱에 연결되지 않은 예약이에요. 강사에게 예약번호 연결을 요청해 주세요.";
         toast(msg);
         if (pledgeStateEl) { pledgeStateEl.textContent = "제출 실패"; pledgeStateEl.className = "doc-top-state"; }
+        dsShowError(msg, out);
       }
     } catch (e) {
-      toast("제출하지 못했어요: " + (e && e.message ? e.message : "오류"));
+      var emsg = e && e.message ? e.message : "오류";
+      toast("제출하지 못했어요: " + emsg);
       if (pledgeStateEl) { pledgeStateEl.textContent = "제출 실패"; pledgeStateEl.className = "doc-top-state"; }
+      dsShowError("제출하지 못했어요: " + emsg, { code: "client_error" });
     } finally {
       ds.busy = false;
       if (btn && !pledgeScreenEl.hidden) { btn.disabled = false; btn.textContent = "딥스테이션에 바로 제출"; }

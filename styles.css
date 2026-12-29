@@ -6098,6 +6098,20 @@ svg {
   padding: 4px 9px;
 }
 
+/* 제출 실패 사유 상자 (v1.8.19) — 토스트와 달리 화면에 남아 캡처할 수 있다 */
+.pl-error {
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.pl-error b { display: block; font-size: 13.5px; font-weight: 800; color: #b91c1c; }
+.pl-error p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.pl-error .pl-error-detail { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); word-break: break-all; }
+.pl-error .pl-error-help { font-size: 11.5px; color: var(--ink-2); }
+.pl-error[hidden] { display: none; }
+
 /* 강사 미리보기 배지 (v1.8.8) */
 .pl-preview {
   display: flex;
