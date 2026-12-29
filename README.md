@@ -1053,3 +1053,34 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - 제출 기록(`deepstation_pledges`)은 `rez_id`·`user_id` 기준 그대로 — 연결이 여러 행이어도 제출은 한 사람당 한 건이고, 두 카드의 `제출 N명`·`현황`·`👁️ 미리보기` 는 같은 예약을 본다.
 - 앱: `dsReservationBySchedule` 은 일정의 행 하나를 돌려주고(일정 단위), `dsPendingTargets` 는 학생이 이름/신청으로 들어 있는 일정의 행만 골라 팝업을 띄운다. 연결 시트 안내에 "같은 번호를 다른 일정에도 따로 연결할 수 있어요" 를 붙였다.
 - `supabase/migration-v1.8.17.sql` 과 `deepstation-pledge` 배포는 2026-12-28 적용했다.
+
+---
+
+## 24. 같은 날짜·시간·장소 수업채팅은 한 방으로 (v1.8.18)
+
+**예 — 12/30 14:00 딥스테이션**
+- 일정은 그대로 두 카드(`14:00 딥스 개인트레이닝 암갈란님` / `14:00 딥스 자율연습 마랄, 유지운, 박인옥님`)지만, 수업채팅은 **한 방**이다.
+- 채팅 탭의 수업채팅 목록에는 한 줄 `14:00 딥스 · 개인트레이닝·자율연습 (암갈란, 마랄, 유지운, 박인옥)`(두 줄까지 펼쳐 보임)만 나온다.
+- 방 머리말은 윗줄 `14:00 딥스 · 개인트레이닝·자율연습`, 아래 작은 글씨로 참가자 이름(`암갈란, 마랄, 유지운, 박인옥`).
+- 어느 카드의 `수업채팅` 버튼으로 들어가도 같은 방이 열리고, 묶인 일정의 참여자(신청자·제목 이름·강사 초대) 누구나 읽고 쓴다.
+
+**묶는 기준 — `chatSlotKey()`(앱) = `chat_slot_key()`(DB)**
+- 같은 `class_date` · 같은 `start_time`(HH:MM) · 같은 장소(정규화) → `날짜|시각|장소` 키 하나.
+- 장소 정규화: `딥스`=`딥스테이션`=`deepstation`, `잠실`=`잠실 제1수영장 다이빙풀`, `k26`=`K26`, 그 밖은 앞뒤·중복 공백을 정리한 소문자 그대로.
+- 장소가 비었거나 `미정…` 으로 시작하면 묶지 않는다(일정별 방 그대로). 시작 시각이 없거나 HH:MM 이 아니면 묶지 않는다.
+
+**앱 (`app.js`·`styles.css`)**
+- `chatGroupIndex()` 가 일정 목록을 슬롯별로 묶고, `isMyChatSession()` 은 묶음 중 하나에라도 참여하면 true — 일정 카드의 `수업채팅` 버튼과 채팅 탭 목록 줄이 묶음 단위로 보인다.
+- `openSessionChat()` 은 묶음의 대표 일정(제목 순 첫 일정)으로 `ensure_session_chat_room(p_schedule_id, p_title)` 을 부른다(`p_title` = 합친 제목).
+- 아직 DB 마이그레이션(v1.8.18)을 적용하지 않은 운영 DB(예전 1인자 함수)에서는 `p_title` 이 들어간 호출이 PGRST202 로 거절되면 예전 1인자 호출로 넘어가고, 묶음 안에 이미 방이 있는 일정(예: 자율연습 쪽 방)이 있으면 그 방을 쓴다. 현재 운영 DB(v1.8.9 함수)의 '같은 슬롯 다른 일정 참여자' 규칙으로 묶음 참여자가 같은 방에 들어온다. 이때 방 제목은 대표 일정 제목이지만 머리말·목록은 합친 제목으로 보인다.
+
+**DB (`supabase/migration-v1.8.18.sql` — SQL Editor 실행 필요)**
+- `chat_rooms.slot_key` 추가 + 기존 세션 방 backfill. 같은 `slot_key` 방이 둘 이상이면 메시지를 한 방(메시지 많은 쪽, 같으면 먼저 만든 쪽)으로 옮기고 빈 방을 지운다 — 메시지 보존. `(slot_key)` 부분 유니크 인덱스.
+- `is_schedule_participant` : 묶음 안 어느 일정에라도 신청·제목 이름·강사 초대가 있으면 true. `chat_room_readable`/`chat_room_writable` 도 이 함수를 그대로 쓴다.
+- `ensure_session_chat_room(p_schedule_id, p_title default null)` — 같은 `slot_key` 방이 있으면 그 방을, 없으면 만든다. 예전 1인자 호출(구버전 앱)도 그대로 동작하고, `p_title` 없이 부를 때는 기존 제목을 유지한다. 장소 미정 일정은 예전처럼 일정별 방 하나.
+- `migration-v1.8.13.sql` 의 수업채팅 부분(초대 표 `chat_room_invites`, `chat_room_invite_add`/`remove`)을 포함한다 — 1.8.13 은 따로 적용하지 않아도 되고, 1.8.13 을 적용했다면 1.8.18 을 마지막에 다시 실행해야 한다.
+- **상태: 미적용**(2026-12-29, 관리 토큰 없음). Supabase SQL Editor(`https://supabase.com/dashboard/project/zkasgmwpxvselxksdkez/sql/new`)에서 실행하거나 `SUPABASE_ACCESS_TOKEN` 을 주면 `work/sfd-v1818-verify/apply-migration.py` 로 적용·검증한다.
+
+**검증**
+- `work/sfd-v1818-verify/pgcheck.py` — 로컬 PostgreSQL 16 에서 1.8.9→1.8.16→(1.8.13)→1.8.18 적용 후 82항목(방 병합·메시지 보존·권한·초대·미정 비묶음·멱등성) 통과.
+- `work/sfd-v1818-verify/verify.py` — Playwright 7시나리오(관리자 목록 묶음, 카드 두 곳에서 같은 방·메시지 공유, 교육생 유지운 적용/미적용 DB, 기존 형제 방 재사용, 미정 비묶음, 외부인 비노출) 통과.

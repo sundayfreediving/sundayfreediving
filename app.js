@@ -1580,13 +1580,37 @@
     return String(prefs.nickname || "").trim();
   }
 
+  // 채팅 화면 머리말 제목 — 같은 슬롯으로 묶인 방이면 일정들에서 만든 합친 제목을 보여 준다 (v1.8.18)
+  function chatRoomTitle(room) {
+    if (!room) return "수업채팅";
+    if (room.room_type === "global") return "단체채팅";
+    var g = chatGroupOf(room.schedule_id);
+    if (g && g.members.length > 1) return g.title;
+    return room.title || "수업채팅";
+  }
+
+  // 머리말 제목은 두 줄 — ① '14:00 딥스 · 개인트레이닝·자율연습' ② 참가자 이름(작은 글씨)
+  //  좁은 휴대폰 머리말에서도 묶인 수업 종류와 참가자가 보이도록 나눠 넣는다.
+  function chatSetTitle(room) {
+    if (!chatTitleEl) return;
+    var g = room && room.room_type !== "global" ? chatGroupOf(room.schedule_id) : null;
+    if (g && g.members.length > 1) {
+      chatTitleEl.innerHTML = '<span class="ct-main">' + esc(g.head) + '</span>'
+        + (g.names && g.names.length ? '<span class="ct-names">' + esc(g.names.join(", ")) + '</span>' : "");
+      chatTitleEl.classList.add("chat-title-merged");
+      return;
+    }
+    chatTitleEl.classList.remove("chat-title-merged");
+    chatTitleEl.textContent = chatRoomTitle(room);
+  }
+
   function chatUpdateChrome() {
     var room = chat.room;
     if (!room) return;
     // 강사 전용 — 수업채팅방 상단의 '회원 초대'(v1.8.13) · '삭제'(v1.8.16) 버튼
     if (chatInviteBtnEl) chatInviteBtnEl.hidden = !(isAdminView() && room.room_type === "session" && room.schedule_id);
     if (chatDelRoomBtnEl) chatDelRoomBtnEl.hidden = !(isAdminView() && room.room_type === "session");
-    chatTitleEl.textContent = room.room_type === "global" ? "단체채팅" : (room.title || "수업채팅");
+    chatSetTitle(room);
     if (room.room_type === "global") {
       chatSubEl.textContent = "교육생 · 강사 모두 함께하는 단체채팅";
     } else {
@@ -1638,19 +1662,171 @@
     return nameKey(String(prefs.nickname || "").trim());
   }
 
-  // 내가 들어갈 수 있는 수업채팅인지 (v1.8.13)
+  // ---------- 같은 날짜·시간·장소 수업채팅 묶음 (v1.8.18) ----------
+  //  · 달력·일정 목록은 지금처럼 수업과 자율연습이 따로 나뉘어 있어도,
+  //    같은 날짜 + 같은 시작 시각 + 같은 장소(미정·빈 값 제외)면 수업채팅은 한 방으로 묶는다.
+  //  · 예) 12/30 14:00 딥스테이션 '개인트레이닝 암갈란님' + '자율연습 마랄, 유지운, 박인옥님'
+  //        → 한 채팅방 '14:00 딥스 · 개인트레이닝·자율연습 (암갈란, 마랄, 유지운, 박인옥)'
+  //  · DB(migration-v1.8.18.sql)의 chat_location_key() / chat_slot_key() 와 같은 규칙이다.
+  function chatLocationKey(loc) {
+    var raw = String(loc || "").replace(/\s+/g, " ").trim();
+    if (!raw) return "";
+    if (/^미정/.test(raw)) return "";
+    var low = raw.toLowerCase();
+    if (low === "딥스" || low === "딥스테이션" || low === "deepstation") return "딥스테이션";
+    if (low === "잠실" || low === "잠실 제1수영장 다이빙풀" || low === "잠실제1수영장다이빙풀") return "잠실";
+    if (low === "k26") return "K26";
+    return low;
+  }
+
+  function chatSlotKey(s) {
+    if (!s) return "";
+    var d = String(s.class_date || "").slice(0, 10);
+    var t = String(s.start_time || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "";
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) return "";
+    var lk = chatLocationKey(s.location);
+    if (!lk) return "";
+    return d + "|" + t + "|" + lk;
+  }
+
+  function chatPlaceShort(loc) {
+    var lk = chatLocationKey(loc);
+    if (lk === "딥스테이션") return "딥스";
+    if (lk === "잠실") return "잠실";
+    if (lk === "K26") return "K26";
+    return String(loc || "").replace(/\s+/g, " ").trim();
+  }
+
+  function chatGroupSort(a, b) {
+    var ta = String(a.title || ""), tb = String(b.title || "");
+    if (ta !== tb) {
+      try {
+        var c = ta.localeCompare(tb, "ko");
+        if (c) return c;
+      } catch (e) { /* ignore */ }
+      return ta < tb ? -1 : 1;
+    }
+    return String(a.id).localeCompare(String(b.id));
+  }
+
+  // 묶음 제목에 넣을 종류 — 예: 개인트레이닝 · 자율연습 · AIDA2 · 체험
+  function chatGroupKind(s) {
+    var lv = String(s.level || "").trim();
+    var title = String(s.title || "");
+    if (lv === "트레이닝" && /개인\s*트레이닝/.test(title)) return "개인트레이닝";
+    if (lv && lv !== "기타" && lv !== "투어") return lv;
+    var t = title.replace(/^\s*\d{1,2}\s*[:：]\s*\d{2}\s*/, "").trim();
+    ["딥스테이션", "딥스", "잠실 제1수영장 다이빙풀", "잠실", "K26"].forEach(function (w) {
+      if (t.indexOf(w) === 0) t = t.slice(w.length).trim();
+    });
+    var first = t.split(/\s+/)[0] || "";
+    first = first.replace(/\(.*$/, "");
+    return first || "수업";
+  }
+
+  // 묶인 일정들의 합친 제목 — '14:00 딥스 · 개인트레이닝·자율연습 (암갈란, 마랄, 유지운, 박인옥)'
+  //   head  : 참가자 이름을 뺀 앞부분 ('14:00 딥스 · 개인트레이닝·자율연습')
+  //   names : 참가자 이름 목록 (제목 이름 + 앱 신청자, 중복은 하나만)
+  //   title : 저장·목록에 쓰는 합친 제목 (80자 이내)
+  function chatGroupParts(members) {
+    if (!members || !members.length) return { title: "", head: "", names: [] };
+    if (members.length === 1) {
+      var only = members[0].title || "수업채팅";
+      return { title: only, head: only, names: [] };
+    }
+    var first = members[0];
+    var kinds = [];
+    var names = [];
+    var seen = {};
+    members.forEach(function (s) {
+      var k = chatGroupKind(s);
+      if (k && kinds.indexOf(k) < 0) kinds.push(k);
+      headcountOf(s).list.forEach(function (p) {
+        var n = String(p.name || "").trim();
+        var key = nameKey(n);
+        if (!n || !key || seen[key]) return;
+        seen[key] = true;
+        names.push(n);
+      });
+    });
+    var base = [String(first.start_time || "").trim(), chatPlaceShort(first.location)].filter(Boolean).join(" ");
+    var mid = kinds.length ? (base ? base + " · " : "") + kinds.join("·") : base;
+    if (!mid) mid = "수업채팅";
+    var head = mid.slice(0, 80);
+    if (!names.length) return { title: head, head: head, names: [] };
+    var full = head + " (" + names.join(", ") + ")";
+    if (full.length <= 80) return { title: full, head: head, names: names };
+    // 이름이 너무 많아 80자를 넘으면 들어가는 만큼만 괄호에 넣는다
+    var part = [];
+    for (var i = 0; i < names.length; i++) {
+      var trial = head + " (" + part.concat([names[i]]).join(", ") + ")";
+      if (trial.length > 80) break;
+      part.push(names[i]);
+    }
+    var out = part.length ? head + " (" + part.join(", ") + ")" : head;
+    return { title: out.slice(0, 80), head: head, names: part.length ? part : names };
+  }
+
+  // 일정 목록을 슬롯별로 묶어 둔 색인 — state.schedules 가 새로 받아지면 다시 만든다
+  var chatGroupCache = { src: null, len: -1, byId: {}, list: [] };
+
+  function chatGroupIndex() {
+    var list = state.schedules || [];
+    if (chatGroupCache.src === list && chatGroupCache.len === list.length) return chatGroupCache;
+    var byKey = {};
+    var groups = [];
+    list.forEach(function (s) {
+      var k = chatSlotKey(s);
+      if (!k) { groups.push([s]); return; }
+      if (!byKey[k]) { byKey[k] = []; groups.push(byKey[k]); }
+      byKey[k].push(s);
+    });
+    var next = { src: list, len: list.length, byId: {}, list: [] };
+    groups.forEach(function (members) {
+      members.sort(chatGroupSort);
+      var parts = chatGroupParts(members);
+      var g = {
+        key: chatSlotKey(members[0]),
+        members: members,
+        anchor: members[0],
+        class_date: members[0].class_date,
+        start_time: members[0].start_time,
+        end_time: members[0].end_time || "",
+        location: members[0].location,
+        title: parts.title,
+        head: parts.head,
+        names: parts.names
+      };
+      next.list.push(g);
+      members.forEach(function (s) { next.byId[String(s.id)] = g; });
+    });
+    next.list.sort(function (a, b) {
+      if (a.class_date !== b.class_date) return String(a.class_date).localeCompare(String(b.class_date));
+      if (a.start_time !== b.start_time) return String(a.start_time).localeCompare(String(b.start_time));
+      return String(a.title).localeCompare(String(b.title), "ko");
+    });
+    chatGroupCache = next;
+    return next;
+  }
+
+  function chatGroupOf(scheduleId) {
+    if (!scheduleId) return null;
+    return chatGroupIndex().byId[String(scheduleId)] || null;
+  }
+
+  // 내가 들어갈 수 있는 수업채팅인지 (v1.8.18)
   //  · 강사(관리자)는 모든 수업채팅
-  //  · 교육생은 그 일정에 ① 앱으로 수업 신청(schedule_registrations)
-  //    ② 일정 제목에 내 이름(확정 수강생) ③ 강사가 초대(chat_room_invites)
-  //    중 하나일 때만 — 같은 날짜·시간·장소의 다른 일정 참여자를 자동으로 끌어오던 규칙은 없앴다.
+  //  · 교육생은 같은 날짜·시간·장소로 묶인 일정 중 하나에라도
+  //    ① 앱으로 수업 신청(schedule_registrations) ② 일정 제목에 내 이름(확정 수강생)
+  //    ③ 강사가 초대(chat_room_invites) 중 하나일 때만
   //  · 참여자가 아닌 수업은 채팅 탭 목록에도, 수업일정 카드의 수업채팅 버튼에도 그리지 않는다(renderDay).
-  //  · v1.8.16 — 수업이 끝난 뒤에도 참여자·초대받은 사람·강사는 그대로 쓰고 볼 수 있다
-  //    (DB chat_room_readable / chat_room_writable 도 closes_at 조건을 없앴다).
+  //  · 수업이 끝난 뒤에도 참여자·초대받은 사람·강사는 그대로 쓰고 볼 수 있다(v1.8.16).
   function isChatInvited(scheduleId) {
     return !!(scheduleId && state.chatInvites[String(scheduleId)]);
   }
 
-  function isMyChatSession(s) {
+  function isMyChatParticipant(s) {
     if (!s) return false;
     if (state.isAdmin) return true;
     if (!account.userId) return false;
@@ -1661,6 +1837,15 @@
     var my = chatMyNameKey();
     if (!my) return false;
     return head.titleNames.some(function (n) { return nameKey(n) === my; });
+  }
+
+  function isMyChatSession(s) {
+    if (!s) return false;
+    if (state.isAdmin) return true;
+    if (!account.userId) return false;
+    var g = chatGroupOf(s.id);
+    var members = g ? g.members : [s];
+    return members.some(isMyChatParticipant);
   }
 
   // 내가 강사 초대를 받은 일정 목록 (v1.8.13) — chat_room_invites 는 본인 행만 읽힌다(RLS)
@@ -1697,29 +1882,31 @@
     return chatInvitesPromise;
   }
 
-  function myChatSessions() {
+  // 내 수업채팅 목록 — 같은 날짜·시간·장소의 일정들은 한 묶음(한 줄)으로 센다.
+  function myChatGroups() {
     // 일정이 460건 넘어서 매번 전부 이름 판독하지 않는다 — 예정된 수업 + 최근 지난 수업 30건만 본다.
     var today = todayKey();
     var upcoming = [];
     var past = [];
-    state.schedules.forEach(function (s) {
-      var d = String(s.class_date || "");
+    chatGroupIndex().list.forEach(function (g) {
+      var d = String(g.class_date || "");
       if (!d) return;
-      (d >= today ? upcoming : past).push(s);
+      if (!g.members.some(isMyChatSession)) return;
+      (d >= today ? upcoming : past).push(g);
     });
-    return upcoming.concat(past.slice(-30)).filter(isMyChatSession);
+    return upcoming.concat(past.slice(-30));
   }
 
-  function chatLobbyRowHtml(s) {
-    var time = String(s.start_time || "").trim();
-    if (s.end_time) time += " – " + String(s.end_time).trim();
+  function chatLobbyRowHtml(g) {
+    var time = String(g.start_time || "").trim();
+    if (g.end_time) time += " – " + String(g.end_time).trim();
     var bits = [];
     if (time) bits.push(time);
-    if (s.location) bits.push(s.location);
-    return '<button type="button" class="class-chat-row" data-act="chat" data-id="' + esc(s.id) + '">'
-      + '<span class="cc-when">' + esc(shortDate(s.class_date)) + '</span>'
+    if (g.location) bits.push(g.location);
+    return '<button type="button" class="class-chat-row' + (g.members.length > 1 ? " is-merged" : "") + '" data-act="chat" data-id="' + esc(g.anchor.id) + '">'
+      + '<span class="cc-when">' + esc(shortDate(g.class_date)) + '</span>'
       + '<span class="cc-main">'
-      + '<b class="cc-title">' + esc(s.title || "수업") + '</b>'
+      + '<b class="cc-title">' + esc(g.title || "수업") + '</b>'
       + '<span class="cc-meta">' + esc(bits.join(" · "))
       + '</span>'
       + '</span>'
@@ -1739,16 +1926,16 @@
       return;
     }
     var today = todayKey();
-    var mine = myChatSessions();
-    var upcoming = mine.filter(function (s) { return String(s.class_date || "") >= today; }).slice(0, 12);
-    var past = mine.filter(function (s) { return String(s.class_date || "") < today; });
+    var mine = myChatGroups();
+    var upcoming = mine.filter(function (g) { return String(g.class_date || "") >= today; }).slice(0, 12);
+    var past = mine.filter(function (g) { return String(g.class_date || "") < today; });
     past = past.slice(Math.max(0, past.length - 3)).reverse();
 
     var html = "";
-    upcoming.forEach(function (s) { html += chatLobbyRowHtml(s); });
+    upcoming.forEach(function (g) { html += chatLobbyRowHtml(g); });
     if (past.length) {
       html += '<p class="cc-group">지난 수업</p>';
-      past.forEach(function (s) { html += chatLobbyRowHtml(s); });
+      past.forEach(function (g) { html += chatLobbyRowHtml(g); });
     }
     classChatListEl.innerHTML = html;
     if (classChatEmptyEl) {
@@ -2003,11 +2190,59 @@
     await openChatRoom(res.data);
   }
 
+  // ---------- 수업채팅 방 열기 (v1.8.18 — 같은 슬롯은 한 방) ----------
+  //  · DB(migration-v1.8.18)에서는 같은 날짜·시각·장소면 어느 일정 id 로 불러도 같은 방이 나온다.
+  //    (ensure_session_chat_room(p_schedule_id, p_title) — p_title 은 목록·머리말에 쓰는 합친 제목)
+  //  · 아직 migration-v1.8.18 을 적용하지 않은 DB 에서는 일정(schedule_id)마다 방이 따로 생기므로,
+  //    묶음의 대표 일정(이미 방이 있으면 그 방이 붙은 일정) id 로 부른다.
+  //    이때는 예전 DB(is_schedule_participant v1.8.9)의 '같은 슬롯 다른 일정 참여자' 규칙으로
+  //    묶음의 누구나 같은 방에 들어올 수 있다.
+  var chatMergeDb = null;   // null: 아직 모름 · true: v1.8.18 함수(p_title) 사용 · false: 예전 함수만 있음
+
+  function chatRpcMissingFunction(err) {
+    var m = errText(err);
+    return !!(err && err.code === "PGRST202") || /Could not find the function|schema cache/i.test(m);
+  }
+
+  async function chatExistingRoomScheduleId(group) {
+    if (!group || !group.members.length) return "";
+    if (chatMergeDb === true) return group.anchor.id;   // DB 가 슬롯으로 찾아 준다
+    var ids = group.members.map(function (s) { return s.id; });
+    try {
+      var res = await sb.from("chat_rooms").select("id,schedule_id").in("schedule_id", ids);
+      if (!res.error && res.data && res.data.length) {
+        var has = {};
+        res.data.forEach(function (r) { if (r && r.schedule_id) has[String(r.schedule_id)] = true; });
+        if (has[String(group.anchor.id)]) return group.anchor.id;
+        for (var i = 0; i < ids.length; i++) if (has[String(ids[i])]) return ids[i];
+      }
+    } catch (e) { /* ignore */ }
+    return group.anchor.id;
+  }
+
+  async function chatEnsureSessionRoom(scheduleId, title) {
+    if (chatMergeDb !== false) {
+      var args = { p_schedule_id: scheduleId };
+      if (title) args.p_title = title;
+      var res = await sb.rpc("ensure_session_chat_room", args);
+      if (!res.error) {
+        if (title) chatMergeDb = true;
+        return res;
+      }
+      if (!title || !chatRpcMissingFunction(res.error)) return res;
+      chatMergeDb = false;   // 아직 v1.8.18 이전 DB — 예전 1인자 호출로 다시 부른다
+    }
+    return sb.rpc("ensure_session_chat_room", { p_schedule_id: scheduleId });
+  }
+
   async function openSessionChat(schedule) {
     if (!schedule) return;
     if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
     if (!account.userId) { toast("로그인하면 수업채팅에 들어갈 수 있어요"); openAccountSheet("signin"); return; }
-    var res = await sb.rpc("ensure_session_chat_room", { p_schedule_id: schedule.id });
+    var group = chatGroupOf(schedule.id);
+    var title = (group && group.members.length > 1) ? group.title : "";
+    var sid = group ? await chatExistingRoomScheduleId(group) : schedule.id;
+    var res = await chatEnsureSessionRoom(sid, title);
     if (res.error) {
       console.error(res.error);
       var emsg = errText(res.error);
@@ -2079,7 +2314,7 @@
     if (!isAdminView() || !chat.room) return;
     var room = chat.room;
     if (room.room_type !== "session") return;
-    var name = room.title || "수업채팅";
+    var name = chatRoomTitle(room);
     if (!window.confirm("'" + name + "' 수업채팅방을 삭제할까요?\n\n방 안의 대화가 모두 지워지고 되돌릴 수 없어요.")) return;
     try {
       var res = await sb.from("chat_rooms").delete().eq("id", room.id);

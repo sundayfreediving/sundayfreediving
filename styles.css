@@ -6395,6 +6395,18 @@ svg {
 }
 .chat-top .icon-btn { flex: none; }
 .chat-screen .doc-top-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v1.8.18 — 묶인 수업채팅 머리말: 윗줄에 '14:00 딥스 · 개인트레이닝·자율연습', 아래 작은 글씨로 참가자 이름 */
+.chat-screen .doc-top-title b.chat-title-merged {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.chat-title-merged .ct-main,
+.chat-title-merged .ct-names { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-title-merged .ct-names { font-size: 11px; font-weight: 650; color: var(--ink-2); letter-spacing: 0; }
 .doc-top-state.is-open { color: #1b7a4b; background: rgba(46, 168, 104, 0.16); }
 .doc-top-state.is-closed { color: var(--ink-2); background: var(--surface-2); }
 
@@ -6692,6 +6704,15 @@ svg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* v1.8.18 — 같은 날짜·시간·장소로 묶인 수업채팅: 합친 제목이 잘리지 않게 두 줄까지 */
+.class-chat-row.is-merged .cc-title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+  word-break: keep-all;
 }
 .class-chat-row .cc-meta {
   display: flex;
