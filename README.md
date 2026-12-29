@@ -1079,7 +1079,7 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - `is_schedule_participant` : 묶음 안 어느 일정에라도 신청·제목 이름·강사 초대가 있으면 true. `chat_room_readable`/`chat_room_writable` 도 이 함수를 그대로 쓴다.
 - `ensure_session_chat_room(p_schedule_id, p_title default null)` — 같은 `slot_key` 방이 있으면 그 방을, 없으면 만든다. 예전 1인자 호출(구버전 앱)도 그대로 동작하고, `p_title` 없이 부를 때는 기존 제목을 유지한다. 장소 미정 일정은 예전처럼 일정별 방 하나.
 - `migration-v1.8.13.sql` 의 수업채팅 부분(초대 표 `chat_room_invites`, `chat_room_invite_add`/`remove`)을 포함한다 — 1.8.13 은 따로 적용하지 않아도 되고, 1.8.13 을 적용했다면 1.8.18 을 마지막에 다시 실행해야 한다.
-- **상태: 미적용**(2026-12-29, 관리 토큰 없음). Supabase SQL Editor(`https://supabase.com/dashboard/project/zkasgmwpxvselxksdkez/sql/new`)에서 실행하거나 `SUPABASE_ACCESS_TOKEN` 을 주면 `work/sfd-v1818-verify/apply-migration.py` 로 적용·검증한다.
+- **상태: 적용됨**(2026-12-29 17:07, Management API 로 실행). 확인: `has_slot_key=1`·`has_slot_idx=1`·`has_invites=1`·`has_2arg_ensure=1`·`session_rooms=3`·`session_rooms_with_slot=2`. 기존 세션 방 2개(12-21 딥스·12-30 딥스)에 `slot_key` 가 붙었고 메시지 2건은 그대로 보존됐다(마나도 투어 방은 장소·시각 규칙상 `slot_key` 없음).
 
 **검증**
 - `work/sfd-v1818-verify/pgcheck.py` — 로컬 PostgreSQL 16 에서 1.8.9→1.8.16→(1.8.13)→1.8.18 적용 후 82항목(방 병합·메시지 보존·권한·초대·미정 비묶음·멱등성) 통과.
