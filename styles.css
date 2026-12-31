@@ -6466,14 +6466,40 @@ svg {
   padding: 1px 5px;
 }
 .chat-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* v1.8.20 — 내가 보낸 메시지 삭제 버튼 (아이폰 Safari 터치 44px)
+   · 보이는 알약은 작게 두고, ::after 로 누를 수 있는 면을 44×44px 까지 넓힌다.
+     (보이는 면만 44px 로 키우면 내 메시지마다 줄 사이가 벌어져 대화가 성기게 보인다) */
 .chat-del-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 24px;
+  margin: -4px -8px -4px 0;
+  padding: 0 6px;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-3);
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
   line-height: 1;
-  padding: 0 2px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-del-btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10px;
+  bottom: -10px;
+}
+.chat-del-btn:active {
+  background: rgba(0, 0, 0, 0.07);
+  color: var(--ink-2);
 }
 .chat-bubble {
   padding: 8px 12px;

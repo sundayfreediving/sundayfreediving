@@ -1546,6 +1546,7 @@
     closeTimer: null,
     sending: false,
     waiting: false,
+    deleting: false,
     lastId: 0,
     vvBound: false
   };
@@ -1953,8 +1954,10 @@
     var mine = !!(m.user_id && account.userId && String(m.user_id) === String(account.userId));
     var name = esc(m.sender_name || "익명");
     var adminBadge = m.is_admin ? '<span class="chat-admin-badge">강사</span>' : "";
-    var delBtn = state.isAdmin
-      ? '<button type="button" class="chat-del-btn" data-chat-del="' + esc(String(m.id)) + '" aria-label="메시지 삭제">×</button>'
+    // v1.8.20 — 삭제 버튼은 내가 보낸 메시지에만 붙인다. 남의 메시지에는 강사 화면에서도 뜨지 않는다.
+    //  (강사가 수업채팅방 자체를 지우는 버튼은 머리말의 '삭제' — chatDelRoomBtnEl, v1.8.16 그대로)
+    var delBtn = mine
+      ? '<button type="button" class="chat-del-btn" data-chat-del="' + esc(String(m.id)) + '" aria-label="내 메시지 삭제">삭제</button>'
       : "";
     return '<div class="chat-row' + (mine ? " is-mine" : "") + '" data-msg-id="' + esc(String(m.id)) + '">'
       + '<div class="chat-item">'
@@ -2330,17 +2333,45 @@
     }
   }
 
+  // v1.8.20 — 본인이 보낸 메시지 삭제.
+  //  · 남의 메시지는 화면에 버튼이 없고, 여기서도 내 메시지인지 한 번 더 확인한다.
+  //  · DB: chat_messages 의 authenticated DELETE 권한 + chat_messages_own_delete 정책(user_id = auth.uid())
+  //    (supabase/migration-v1.8.20.sql). 그 SQL 이 아직 없으면 RLS 가 막아 0행이 지워진 것으로 돌아온다.
+  //  · 그래서 .select("id") 로 실제로 지워진 행을 확인한다 — 0행이면 성공이라고 하지 않는다.
   async function chatDeleteMessage(id) {
-    if (!state.isAdmin) return;
-    if (!window.confirm("이 메시지를 삭제할까요?")) return;
+    if (!id || chat.deleting) return;
+    if (!useCloud() || !sb) { toast("인터넷 연결이 필요해요."); return; }
+    var target = chat.messages.filter(function (m) { return String(m.id) === String(id); })[0];
+    if (!target) return;
+    var mine = !!(target.user_id && account.userId && String(target.user_id) === String(account.userId));
+    if (!mine) { toast("본인이 보낸 메시지만 삭제할 수 있어요."); return; }
+    if (!window.confirm("이 메시지를 삭제할까요?\n삭제한 메시지는 되돌릴 수 없어요.")) return;
+    chat.deleting = true;
     try {
-      var res = await sb.from("chat_messages").delete().eq("id", id);
+      var res = await sb.from("chat_messages")
+        .delete()
+        .eq("id", target.id)
+        .eq("user_id", account.userId)
+        .select("id");
       if (res.error) throw res.error;
-      chatRemoveLocal(id);
+      if (!res.data || !res.data.length) {
+        toast("메시지를 삭제하지 못했어요. 삭제 권한이 아직 없어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+      chatRemoveLocal(target.id);
       toast("메시지를 삭제했어요.");
     } catch (err) {
       console.error(err);
-      toast("삭제하지 못했어요: " + errText(err));
+      var msg = errText(err);
+      if (/row-level security|policy|permission|not authorized|JWT/i.test(msg)) {
+        toast("메시지를 삭제할 권한이 없어요. 잠시 후 다시 시도해 주세요.");
+      } else if (/Failed to fetch|network|Load failed/i.test(msg)) {
+        toast("메시지를 삭제하지 못했어요: 인터넷 연결을 확인해 주세요.");
+      } else {
+        toast("메시지를 삭제하지 못했어요: " + msg);
+      }
+    } finally {
+      chat.deleting = false;
     }
   }
 

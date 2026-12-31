@@ -1110,3 +1110,31 @@ EOS Classbook 에 **이미 기록된 상태**(교육생이 온라인으로 통�
 - 그런데 딥스테이션은 성공·실패 알림을 모두 같은 gnuboard 오류 템플릿(`<title>오류안내 페이지`, `<noscript><h1>다음 항목에 오류가 있습니다.</h1>`)으로 보낸다. Edge Function `isErrorPage()` 가 HTML 문구만 보고 실패로 판정해 `deepstation_pledges.status='failed'` 로 저장하고 앱에 `ok:false`(HTTP 502)를 돌려줬다 → 앱은 '제출 실패'.
 - 수정(`deepstation-pledge` v4): `extractAlert()` 로 `alert("...")` 문구를 뽑아 `classifyAlert()` 로 판정한다 — '이미 제출…' → 이미 접수(성공), 실패 문구(못·없·잘못·만료·필요·승인 등) → 실패, '제출했습니다/완료되었습니다' → 성공. alert 문구가 없을 때만 기존 `isErrorPage()` 로 판정. 실패 시에는 딥스테이션 문구를 그대로 `message`(`딥스테이션: ...`)·`detail.alert` 로 돌려줘 앱 상자에 보인다.
 - 박인옥 님 제출 기록은 실제 성공이므로 `status='submitted'`, `message='딥스테이션에 제출 완료했어요.'` 로 정정했다.
+
+---
+
+## 26. 본인이 보낸 채팅 메시지 삭제 (v1.8.20)
+
+**원인 — 지우는 길이 두 군데에서 막혀 있었다**
+- 앱(`app.js` `chatRowHtml`): 삭제 버튼(`×`)이 강사(`state.isAdmin`) 화면에만 붙었다. 교육생은 자기 메시지에 아무 버튼이 없었고, `chatDeleteMessage()` 도 강사가 아니면 바로 빠져나갔다.
+- DB(`migration-v1.8.9.sql`): `chat_messages` 의 `authenticated` 권한이 `select, insert` 뿐이라 `DELETE` 가 `permission denied for table chat_messages`(42501)로 거절됐다. DELETE 정책도 강사 전용 `chat_messages_admin_delete` 하나뿐이었다 — 그래서 강사 화면의 `×` 도 눌러도 지워지지 않았다.
+
+**앱 (`app.js`·`styles.css`)**
+- `chatRowHtml`: 삭제 버튼(`삭제`)은 **내가 보낸 메시지(`user_id = 내 계정`)에만** 붙는다. 남의 메시지에는 강사 화면에서도 뜨지 않는다. 강사가 수업채팅방 자체를 지우는 머리말 `삭제` 버튼(v1.8.16)은 그대로다.
+- `chatDeleteMessage`: 내 메시지인지 한 번 더 확인 → 확인창(`이 메시지를 삭제할까요? 되돌릴 수 없어요.`) → `delete().eq("id", id).eq("user_id", 내 id).select("id")`.
+  - `.select("id")` 로 실제 지워진 행을 확인한다 — RLS 가 막으면 오류 없이 0행이 돌아오므로, 0행이면 성공이라고 하지 않고 `삭제 권한이 아직 없어요` 로 안내한다.
+  - 42501·RLS 오류 → `메시지를 삭제할 권한이 없어요`, 연결 실패 → `인터넷 연결을 확인해 주세요`, 그 밖 → `메시지를 삭제하지 못했어요: 사유`.
+  - 성공하면 `chatRemoveLocal()` 로 즉시 목록에서 빼고 `메시지를 삭제했어요.` 토스트. 실시간 `DELETE` 이벤트(v1.8.9 `postgres_changes`, replica identity full)도 같은 함수로 반영된다.
+- 터치 영역: 보이는 알약은 `44×24px`(글자 11px), `::after` 로 위아래 10px 씩 넓혀 **누를 수 있는 면 44×44px**(아이폰 Safari 기준). 내 메시지 메타 줄(시각 옆)에 `삭제` 로 붙는다.
+
+**DB (`supabase/migration-v1.8.20.sql` — SQL Editor 실행 필요)**
+- `grant delete on public.chat_messages to authenticated;`
+- `chat_messages_own_delete` 정책: `for delete to authenticated using (auth.uid() is not null and user_id = auth.uid())`
+- 기존 `chat_messages_admin_delete` 정책은 유지(permissive 정책은 OR). 마지막에 `notify pgrst, 'reload schema';`. 여러 번 실행해도 안전하다.
+- **상태: 미적용** — 2026-12-31 환경에 Supabase Management 토큰이 없어(금고에 `GCAL_ICAL_URL`·`GEMINI_API_KEY` 뿐) SQL Editor 에서 한 번 실행해야 실제 삭제가 된다. 실행 전에는 앱이 `삭제 권한이 아직 없어요` 안내를 띄우고 메시지를 지우지 않는다.
+
+**검증**
+- `work/sfd-v1820-verify/verify.py` — Playwright mock 6시나리오 통과.
+  - 교육생: 내 메시지 2개에만 `삭제` 버튼, 터치 영역 44px(세로 45px 적중)·위쪽 8px 여백 탭으로 삭제, 요청 `DELETE ?id=eq.102&user_id=eq.<me>` + `return=representation`, 즉시 사라짐+토스트, 남의 메시지에 심은 버튼은 거절.
+  - 확인창 취소 → 요청 없음. 42501 → `삭제할 권한이 없어요`. 0행(RLS) → `삭제 권한이 아직 없어요`. 연결 실패 → `인터넷 연결을 확인해 주세요`.
+  - 강사: 내 메시지에만 버튼(남의 메시지 0개), 머리말 `삭제`·`초대` 버튼 유지, 남의 메시지는 거절, 내 메시지는 삭제.
